@@ -1,0 +1,11 @@
+[Unit]
+Description=SMART-Werte der externen Platte alle 15 Minuten lesen
+
+[Timer]
+# 15 Minuten: siehe for: 30m und die 1 h in PlatteSmartVeraltet
+# (monitoring/prometheus/rules/alerts.yml, Gruppe smart).
+OnCalendar=*:00/15
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

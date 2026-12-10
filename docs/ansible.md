@@ -19,6 +19,7 @@ einzelnen Härtungen bewirken und warum, steht in [`server-setup.md`](server-set
 | `docker` | Docker aus dem offiziellen Repository, GPG-Schlüssel per SHA-256 gepinnt |
 | `app` | Deploy-Key, Repo-Klon, Secrets, `.env`, systemd-Units und Timer, Erststart |
 | `backup` | restic, Repository-Zugang, Timer für Backup und Restore-Test ([`backup.md`](backup.md)) |
+| `smart` | smartmontools, Timer für SMART-Werte und wöchentlichen Selbsttest der Platte ([`backup.md`](backup.md#smart)) |
 
 Jede Rolle hat ein gleichnamiges Tag (`--tags ssh`).
 
@@ -67,7 +68,8 @@ Die CI (`.github/workflows/ci.yml`, Job *Ansible*) prüft jeden Pull Request:
    Die Rollen `boot` und `firewall` werden dort übersprungen, ebenso das
    echte Einhängen der Platte (Tag `mount`) und die Anmeldung bei Tailscale
    (Tag `tailnet-login`). Der fstab-Eintrag wird geprüft, Tailscale wird
-   installiert und gestartet.
+   installiert und gestartet. Die SMART-Timer werden nur aktiviert, nicht
+   gestartet (`smart_start_timers`), weil es keine Platte gibt.
 4. **Ein zweiter Lauf muss `changed=0` melden.** Damit ist bewiesen, dass das
    Playbook idempotent ist.
 

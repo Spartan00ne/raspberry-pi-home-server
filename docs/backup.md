@@ -116,7 +116,7 @@ sudo mkfs.ext4 -L data /dev/sdX1
 sudo blkid /dev/sdX1                    # UUID
 
 # 3. UUID in ansible/inventory/group_vars/pi/vars.yml (storage_uuid) eintragen
-cd ansible && ansible-playbook site.yml --tags storage
+cd ansible && ansible-playbook site.yml --tags storage,smart
 
 # 4. Zurückkopieren, prüfen, Backup und Restore-Test auslösen
 sudo rsync -a --chown=root:root /var/tmp/restic-umzug/ /mnt/data/restic-monitoring/
@@ -134,6 +134,53 @@ Bei einem Wechsel kommen später die Daten des Cloud-Speichers dazu (Bereich
 `cloud`). Bei einem Neuformatieren derselben Platte muss vor dem Aushängen
 alles gestoppt sein, was die Platte nutzt (`sudo fuser -vm /mnt/data`), z. B.
 `dashboard-api` mit seinem Bind-Mount.
+
+### SMART
+
+Die Platte (Seagate Momentus 5400.6, 2,5 Zoll) hängt an einer USB-SATA-Bridge
+von JMicron (USB-ID `152d:1576`). Die Bridge reicht SMART über
+SAT-Passthrough durch (`smartctl -d sat`, geprüft im November 2026):
+Attribute, Fehler-Log und Selbsttest-Log sind lesbar, Selbsttests lassen
+sich starten. Nur das Gesamturteil liefert die Bridge nicht direkt
+(„SMART Status not supported: Incomplete response“). `smartctl` leitet
+„PASSED“ dann aus den Attributen ab.
+
+Die Rolle `smart` ([`ansible/roles/smart`](../ansible/roles/smart))
+installiert smartmontools und schaltet den Daemon `smartd` ab. Er würde per
+Mail melden, die es hier nicht gibt. Werte und Alarme laufen stattdessen über
+Prometheus:
+
+- `smart-metrics.timer` startet alle 15 Minuten
+  [`scripts/smart`](../scripts/smart) `metrics`. Das Skript liest die Werte
+  und schreibt sie als `smart.prom` in das Textfile-Verzeichnis des
+  node-exporters (`/run/pi-metrics`).
+- `smart-selftest.timer` startet samstags um 04:00 einen langen Selbsttest
+  (ca. 2,5 Stunden). Er läuft in der Platte selbst; das Ergebnis steht danach
+  im Selbsttest-Log.
+- Die Platte wird über die UUID ihres Dateisystems gefunden (`storage_uuid`),
+  der Gerätetyp für `smartctl -d` ist `smart_device_type` (Standard `sat`).
+  Beides steht in `/etc/default/homepage-smart`. Braucht eine neue Bridge
+  einen anderen Typ, zeigt `sudo smartctl --scan` ihn meist an.
+
+Alarme bei neu zugewiesenen (SMART 5) und schwebenden Sektoren (SMART 197),
+bei einem fehlgeschlagenen oder seit über 8 Tagen fehlenden Selbsttest und
+wenn die Werte nicht lesbar sind ([Monitoring](../monitoring/README.md#alarme)).
+Alle sind Warnungen: Ein Plattendefekt bleibt bestehen und würde als
+Dauer-critical andere Warnungen des Pi unterdrücken. Die Werte zeigt das
+Dashboard „Cloud-Speicher“.
+
+Bei einem Alarm von Hand nachsehen:
+
+```bash
+dev=/dev/$(lsblk -no PKNAME /dev/disk/by-uuid/$(sed -n 's/^SMART_DISK_UUID=//p' /etc/default/homepage-smart))
+sudo smartctl -d sat -a "$dev"            # alle Werte
+sudo smartctl -d sat -l selftest "$dev"   # Selbsttest-Log
+journalctl -u smart-metrics -u smart-selftest
+```
+
+Schwebende oder neu zugewiesene Sektoren und ein fehlgeschlagener Selbsttest
+heißen: Die Platte fällt bald aus. Dann das Backup prüfen und den Umzug auf
+eine neue Platte planen (siehe oben).
 
 ## Einrichtung
 

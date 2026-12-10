@@ -1,0 +1,14 @@
+[Unit]
+Description=Langen SMART-Selbsttest der externen Platte starten
+Documentation=file:///home/simeon/homepage/docs/backup.md
+
+[Service]
+Type=oneshot
+# root: smartctl braucht direkten Zugriff auf das Gerät. Platte und Gerätetyp
+# aus /etc/default/homepage-smart (Ansible, Rolle smart).
+EnvironmentFile=/etc/default/homepage-smart
+ExecStart=/home/simeon/homepage/scripts/smart selftest
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes

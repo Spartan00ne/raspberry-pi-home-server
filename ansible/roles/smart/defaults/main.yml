@@ -1,0 +1,21 @@
+# SMART-Überwachung der externen Platte (docs/backup.md#smart): Werte als
+# Textfile-Metriken für den node_exporter, Alarme in Prometheus.
+
+# Platte, über die UUID ihres Dateisystems (Rolle storage).
+smart_disk_uuid: "{{ storage_uuid }}"
+
+# Gerätetyp für smartctl -d. Die JMicron-USB-Bridge der Platte reicht SMART
+# nur über SAT-Passthrough durch.
+smart_device_type: sat
+
+# false in der CI: Timer nur aktivieren, nicht starten (keine Platte).
+smart_start_timers: true
+
+# systemd-Units aus dem Repo (Pfade relativ zur Repo-Wurzel)
+smart_systemd_units:
+  - monitoring/systemd/smart-metrics.service
+  - monitoring/systemd/smart-metrics.timer
+  - monitoring/systemd/smart-selftest.service
+  - monitoring/systemd/smart-selftest.timer
+
+smart_timers: "{{ smart_systemd_units | map('basename') | select('match', '.*\\.timer$') | list }}"

@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# SMART der externen Platte (docs/backup.md#smart).
+#
+#   smart metrics [verzeichnis]   SMART-Werte lesen und für den Textfile-
+#                                 Collector des node_exporters schreiben
+#                                 (smart-metrics.timer, alle 15 Minuten)
+#   smart selftest                Langen Selbsttest der Platte starten
+#                                 (smart-selftest.timer, wöchentlich)
+#
+# Läuft als root: smartctl braucht direkten Zugriff auf das Gerät. Die Platte
+# hängt an einer USB-SATA-Bridge und wird über die UUID ihres Dateisystems
+# gefunden. Beides steht in /etc/default/homepage-smart (Ansible, Rolle smart):
+#   SMART_DISK_UUID     UUID des Dateisystems (storage_uuid)
+#   SMART_DEVICE_TYPE   Gerätetyp für smartctl -d, z. B. sat (SAT-Passthrough)
+set -euo pipefail
+
+: "${SMART_DISK_UUID:?fehlt, siehe /etc/default/homepage-smart}"
+: "${SMART_DEVICE_TYPE:?fehlt, siehe /etc/default/homepage-smart}"
+
+log() { echo "smart: $*" >&2; }
+
+# Ganze Platte zur Partition mit dem Dateisystem, z. B. /dev/sda.
+disk() {
+  local parent
+  parent="$(lsblk -no PKNAME "/dev/disk/by-uuid/$SMART_DISK_UUID" 2>/dev/null)" || return 1
+  [[ -n "$parent" ]] || return 1
+  echo "/dev/$parent"
+}
+
+# Liest die JSON-Ausgabe von smartctl -j -a auf stdin und gibt die Metriken
+# aus. Argument: Exit-Code von smartctl. Endet mit 1, wenn keine Werte lesbar
+# waren; smart_read_success und der Zeitstempel stehen trotzdem in der Ausgabe.
+read -r -d '' TO_PROM <<'PY' || true
+import json, sys, time
+
+rc = int(sys.argv[1])
+try:
+    data = json.loads(sys.stdin.read() or "{}")
+except ValueError:
+    data = {}
+
+def get(*path):
+    node = data
+    for key in path:
+        if isinstance(node, dict):
+            node = node.get(key)
+        elif isinstance(node, list) and isinstance(key, int) and len(node) > key:
+            node = node[key]
+        else:
+            return None
+    return node
+
+metrics = {}
+
+def add(name, help_text, value, labels=None):
+    if value is None:
+        return
+    metrics.setdefault(name, (help_text, []))[1].append((labels or {}, value))
+
+def hours(h):
+    return None if h is None else h * 3600
+
+def esc(v):
+    return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+attributes = get("ata_smart_attributes", "table") or []
+# Bit 0 und 1 des Exit-Codes: Aufruf oder Gerät fehlerhaft, keine Daten.
+# Die übrigen Bits melden Zustände der Platte, die Werte sind dann gültig.
+ok = rc & 0b11 == 0 and bool(attributes)
+
+if ok:
+    add("smart_device_info", "Modell, Seriennummer und Firmware der Platte.", 1, {
+        "model_family": get("model_family") or "",
+        "model": get("model_name") or "",
+        "serial": get("serial_number") or "",
+        "firmware": get("firmware_version") or "",
+    })
+    passed = get("smart_status", "passed")
+    if passed is not None:
+        add("smart_health_passed", "Gesamturteil von smartctl (1 = PASSED).", int(passed))
+    for a in attributes:
+        add("smart_attribute_raw", "Rohwert eines SMART-Attributs.",
+            a.get("raw", {}).get("value"),
+            {"id": a.get("id"), "name": a.get("name")})
+    add("smart_temperature_celsius", "Temperatur der Platte.", get("temperature", "current"))
+    add("smart_power_on_seconds", "Betriebszeit der Platte (volle Stunden).", hours(get("power_on_time", "hours")))
+    add("smart_error_log_entries", "Einträge im ATA-Fehlerlog der Platte.",
+        get("ata_smart_error_log", "summary", "count"))
+    status = get("ata_smart_data", "self_test", "status")
+    if isinstance(status, dict):
+        add("smart_selftest_status", "Statusbyte des letzten Selbsttests (0 = bestanden, 240-255 = läuft).",
+            status.get("value"))
+        # passed fehlt, solange ein Test läuft oder wenn er abgebrochen wurde.
+        add("smart_selftest_failed", "1, wenn der letzte Selbsttest fehlgeschlagen ist.",
+            int(status.get("passed") is False))
+    add("smart_selftest_last_power_on_seconds",
+        "Betriebszeit der Platte beim letzten geloggten Selbsttest (volle Stunden).",
+        hours(get("ata_smart_self_test_log", "standard", "table", 0, "lifetime_hours")))
+
+add("smart_smartctl_exit_code", "Exit-Code von smartctl (Bitmaske, siehe man smartctl).", rc)
+add("smart_read_success", "1, wenn die SMART-Werte gelesen werden konnten.", int(ok))
+add("smart_last_run_timestamp_seconds", "Zeitpunkt des letzten Laufs.", int(time.time()))
+
+for name, (help_text, samples) in metrics.items():
+    print(f"# HELP {name} {help_text}")
+    print(f"# TYPE {name} gauge")
+    for labels, value in samples:
+        label_str = ",".join(f'{k}="{esc(v)}"' for k, v in labels.items())
+        print(f"{name}{{{label_str}}} {value}" if label_str else f"{name} {value}")
+
+sys.exit(0 if ok else 1)
+PY
+
+cmd_metrics() {
+  local dir="${1:-/run/pi-metrics}" dev json="" rc=0 status=0 tmp
+  # Das Verzeichnis legt pi-metrics.service an (RuntimeDirectory).
+  [[ -d "$dir" ]] || { log "FEHLER: $dir fehlt"; exit 1; }
+
+  if dev="$(disk)"; then
+    json="$(smartctl -d "$SMART_DEVICE_TYPE" -j -a "$dev")" || rc=$?
+  else
+    log "FEHLER: keine Platte mit UUID $SMART_DISK_UUID gefunden"
+    rc=2  # wie smartctl: Gerät nicht geöffnet
+  fi
+
+  tmp="$(mktemp "$dir/.smart.prom.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  python3 -c "$TO_PROM" "$rc" <<<"$json" > "$tmp" || status=$?
+  chmod 644 "$tmp"
+  mv "$tmp" "$dir/smart.prom"
+  trap - EXIT
+
+  if (( status != 0 )); then
+    log "FEHLER: SMART-Werte nicht lesbar (smartctl Exit-Code $rc)"
+  fi
+  exit "$status"
+}
+
+cmd_selftest() {
+  local dev
+  dev="$(disk)" || { log "FEHLER: keine Platte mit UUID $SMART_DISK_UUID gefunden"; exit 1; }
+  # Kehrt sofort zurück, die Platte testet im Hintergrund (ca. 2,5 h). Das
+  # Ergebnis liest smart metrics aus dem Selbsttest-Log.
+  smartctl -d "$SMART_DEVICE_TYPE" -t long "$dev"
+}
+
+case "${1:-}" in
+  metrics) shift; cmd_metrics "$@" ;;
+  selftest) cmd_selftest ;;
+  *) echo "Aufruf: $0 metrics [verzeichnis] | selftest" >&2; exit 2 ;;
+esac

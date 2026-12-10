@@ -35,12 +35,17 @@ Kernspannung) für den Textfile-Collector des node-exporters. Die Datei liegt in
 `/run/pi-metrics` im RAM, damit die SD-Karte nicht dauernd beschrieben wird.
 Gestartet wird das Skript von [`systemd/pi-metrics.timer`](systemd/pi-metrics.timer).
 
+Im selben Verzeichnis legt [`scripts/smart`](../scripts/smart) alle 15
+Minuten die SMART-Werte der externen Platte ab (`smart.prom`, gestartet von
+[`systemd/smart-metrics.timer`](systemd/smart-metrics.timer), eingerichtet von
+der Ansible-Rolle `smart`, siehe [Backup](../docs/backup.md#smart)).
+
 ## Dashboards
 
 | Dashboard | Inhalt |
 |---|---|
 | [Raspberry Pi – Live-Monitoring](grafana/dashboards/raspberry-pi.json) | Startseite: CPU, RAM, Temperatur, Container, Website |
-| [Cloud-Speicher](grafana/dashboards/cloud-speicher.json) | Externe Platte `/mnt/data`: eingehängt, Füllstand, frei, lineare Prognose, wann sie voll ist (Trend der letzten 7 Tage) |
+| [Cloud-Speicher](grafana/dashboards/cloud-speicher.json) | Externe Platte `/mnt/data`: eingehängt, Füllstand, frei, lineare Prognose, wann sie voll ist (Trend der letzten 7 Tage), SMART (Sektoren, Selbsttest, Temperatur) |
 
 ## Alarme
 
@@ -55,6 +60,10 @@ Definiert in [`prometheus/rules/alerts.yml`](prometheus/rules/alerts.yml):
 | SpeicherplatzKnapp / -Kritisch | Dateisystem > 85 % / > 95 % (außer `/mnt/data`) | warning / critical |
 | PlatteFuellstandHoch / -Kritisch | Externe Platte `/mnt/data` > 80 % (10 min) / > 90 % (5 min), gerechnet wie `df` ([Backup](../docs/backup.md#platte)) | warning / critical |
 | PlatteNichtEingehaengt | Unter `/mnt/data` ist nichts eingehängt (5 min) | critical |
+| PlatteSektorenNeuZugewiesen / PlatteSektorenSchwebend | SMART 5 / SMART 197 über 0 (30 min) ([Backup](../docs/backup.md#smart)) | warning |
+| PlatteSelbsttestFehlgeschlagen | Letzter SMART-Selbsttest nicht bestanden (30 min) | warning |
+| PlatteSelbsttestVeraltet | Seit über 8 Tagen Betriebszeit kein Selbsttest (1 h) | warning |
+| PlatteSmartNichtLesbar / PlatteSmartVeraltet | SMART nicht lesbar (30 min) / `smart-metrics.timer` liefert seit 1 h nichts | warning |
 | ArbeitsspeicherKnapp | RAM > 90 % (10 min) | warning |
 | CpuDauerlast | Last > 1,5 × Kerne (15 min) | warning |
 | PiNeugestartet | Laufzeit < 10 min | info |
