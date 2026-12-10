@@ -62,7 +62,7 @@ Definiert in [`prometheus/rules/alerts.yml`](prometheus/rules/alerts.yml):
 | PlatteNichtEingehaengt | Unter `/mnt/data` ist nichts eingehängt (5 min) | critical |
 | PlatteSektorenNeuZugewiesen / PlatteSektorenSchwebend | SMART 5 / SMART 197 über 0 (30 min) ([Backup](../docs/backup.md#smart)) | warning |
 | PlatteSelbsttestFehlgeschlagen | Letzter SMART-Selbsttest nicht bestanden (30 min) | warning |
-| PlatteSelbsttestVeraltet | Seit über 8 Tagen Betriebszeit kein Selbsttest (1 h) | warning |
+| PlatteSelbsttestVeraltet | Seit über 8 Tagen Betriebszeit kein abgeschlossener Selbsttest (1 h) | warning |
 | PlatteSmartNichtLesbar / PlatteSmartVeraltet | SMART nicht lesbar (30 min) / `smart-metrics.timer` liefert seit 1 h nichts | warning |
 | ArbeitsspeicherKnapp | RAM > 90 % (10 min) | warning |
 | CpuDauerlast | Last > 1,5 × Kerne (15 min) | warning |

@@ -452,7 +452,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Ob scripts/smart die SMART-Werte über die USB-Bridge lesen konnte (alle 15 Minuten, Alarme PlatteSmartNichtLesbar und PlatteSmartVeraltet).",
+      "description": "Ob scripts/smart die SMART-Werte über die USB-Bridge lesen konnte (smart-metrics.timer, Alarme PlatteSmartNichtLesbar und PlatteSmartVeraltet).",
       "targets": [
         {
           "refId": "A",
@@ -667,10 +667,21 @@
               "type": "range",
               "options": {
                 "from": 48,
-                "to": 239,
+                "to": 143,
                 "result": {
                   "text": "Fehlgeschlagen",
                   "color": "red"
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 144,
+                "to": 239,
+                "result": {
+                  "text": "Unbekannt",
+                  "color": "orange"
                 }
               }
             },

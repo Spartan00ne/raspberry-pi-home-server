@@ -143,7 +143,9 @@ SAT-Passthrough durch (`smartctl -d sat`, geprüft im November 2026):
 Attribute, Fehler-Log und Selbsttest-Log sind lesbar, Selbsttests lassen
 sich starten. Nur das Gesamturteil liefert die Bridge nicht direkt
 („SMART Status not supported: Incomplete response“). `smartctl` leitet
-„PASSED“ dann aus den Attributen ab.
+„PASSED“ dann aus den Attributen ab. Stand bei der Prüfung: 3074
+Betriebsstunden, keine neu zugewiesenen (SMART 5) und keine schwebenden
+Sektoren (SMART 197), kein Eintrag im Fehler-Log, noch kein Selbsttest.
 
 Die Rolle `smart` ([`ansible/roles/smart`](../ansible/roles/smart))
 installiert smartmontools und schaltet den Daemon `smartd` ab. Er würde per
@@ -156,25 +158,31 @@ Prometheus:
   node-exporters (`/run/pi-metrics`).
 - `smart-selftest.timer` startet samstags um 04:00 einen langen Selbsttest
   (ca. 2,5 Stunden). Er läuft in der Platte selbst; das Ergebnis steht danach
-  im Selbsttest-Log.
+  im Selbsttest-Log. Ein abgebrochener Test zählt nicht als Selbsttest.
 - Die Platte wird über die UUID ihres Dateisystems gefunden (`storage_uuid`),
   der Gerätetyp für `smartctl -d` ist `smart_device_type` (Standard `sat`).
   Beides steht in `/etc/default/homepage-smart`. Braucht eine neue Bridge
   einen anderen Typ, zeigt `sudo smartctl --scan` ihn meist an.
 
-Alarme bei neu zugewiesenen (SMART 5) und schwebenden Sektoren (SMART 197),
-bei einem fehlgeschlagenen oder seit über 8 Tagen fehlenden Selbsttest und
-wenn die Werte nicht lesbar sind ([Monitoring](../monitoring/README.md#alarme)).
-Alle sind Warnungen: Ein Plattendefekt bleibt bestehen und würde als
+Prometheus warnt ([Monitoring](../monitoring/README.md#alarme)):
+
+- ab dem ersten neu zugewiesenen (SMART 5) oder schwebenden Sektor
+  (SMART 197). Beim Stand oben ist das jede Verschlechterung.
+- bei einem fehlgeschlagenen Selbsttest und wenn seit über 8 Tagen keiner
+  abgeschlossen wurde.
+- wenn die Werte nicht lesbar sind oder der Timer nichts mehr liefert.
+
+Alle Alarme sind Warnungen: Ein Plattendefekt bleibt bestehen und würde als
 Dauer-critical andere Warnungen des Pi unterdrücken. Die Werte zeigt das
 Dashboard „Cloud-Speicher“.
 
 Bei einem Alarm von Hand nachsehen:
 
 ```bash
-dev=/dev/$(lsblk -no PKNAME /dev/disk/by-uuid/$(sed -n 's/^SMART_DISK_UUID=//p' /etc/default/homepage-smart))
-sudo smartctl -d sat -a "$dev"            # alle Werte
-sudo smartctl -d sat -l selftest "$dev"   # Selbsttest-Log
+. /etc/default/homepage-smart              # SMART_DISK_UUID, SMART_DEVICE_TYPE
+dev=/dev/$(lsblk -no PKNAME "/dev/disk/by-uuid/$SMART_DISK_UUID")
+sudo smartctl -d "$SMART_DEVICE_TYPE" -a "$dev"            # alle Werte
+sudo smartctl -d "$SMART_DEVICE_TYPE" -l selftest "$dev"   # Selbsttest-Log
 journalctl -u smart-metrics -u smart-selftest
 ```
 

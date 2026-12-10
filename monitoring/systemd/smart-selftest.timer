@@ -3,7 +3,8 @@ Description=Wöchentlicher SMART-Selbsttest samstags um 04:00
 
 [Timer]
 # Wöchentlich: siehe die 8 Tage in PlatteSelbsttestVeraltet
-# (monitoring/prometheus/rules/alerts.yml, Gruppe smart). Samstags, damit der
+# (monitoring/prometheus/rules/alerts.yml, Gruppe smart) und im Dashboard
+# Cloud-Speicher (Panel „Letzter Selbsttest vor“). Samstags, damit der
 # Test (ca. 2,5 h) nicht mit dem Restore-Test am Sonntag um 04:00 läuft.
 OnCalendar=Sat *-*-* 04:00:00
 Persistent=true

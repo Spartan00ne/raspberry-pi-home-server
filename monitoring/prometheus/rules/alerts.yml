@@ -115,7 +115,8 @@ groups:
           description: "Backup und Cloud-Speicher haben kein Ziel. Prüfen mit: findmnt /mnt/data und journalctl -u mnt-data.mount"
 
   # SMART-Werte der externen Platte aus scripts/smart (smart-metrics.timer, alle
-  # 15 Minuten; docs/backup.md#smart). for: 30m heißt zwei Läufe hintereinander.
+  # 15 Minuten, Takt nur dort ändern; docs/backup.md#smart). for: 30m heißt
+  # zwei Läufe hintereinander.
   # Alle Stufen sind warning: Ein Plattendefekt bleibt bestehen, und ein
   # Dauer-critical würde über die Inhibit-Regel im Alertmanager jede andere
   # Warnung des Pi unterdrücken (z. B. BackupFehlgeschlagen).
@@ -163,7 +164,8 @@ groups:
           summary: "SMART-Werte der Platte werden nicht aktualisiert"
           description: "smart-metrics.timer läuft vermutlich nicht. Prüfen mit: systemctl list-timers smart-metrics.timer und journalctl -u smart-metrics"
 
-      # Gemessen in Betriebszeit der Platte (lifetime_hours im Selbsttest-Log).
+      # Gemessen in Betriebszeit der Platte (lifetime_hours des neuesten
+      # abgeschlossenen Tests im Selbsttest-Log; abgebrochene zählen nicht).
       # 8 Tage passen zum wöchentlichen smart-selftest.timer; dieselbe Schwelle
       # steht im Dashboard Cloud-Speicher (Panel „Letzter Selbsttest vor“).
       # unless: Auch eine Platte ohne jeden geloggten Test meldet sich. Ist sie

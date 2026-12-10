@@ -5,7 +5,8 @@
 smart_disk_uuid: "{{ storage_uuid }}"
 
 # Gerätetyp für smartctl -d. Die JMicron-USB-Bridge der Platte reicht SMART
-# nur über SAT-Passthrough durch.
+# nur über SAT-Passthrough durch. Landet in /etc/default/homepage-smart, das
+# auch die Anleitung in docs/backup.md#smart liest.
 smart_device_type: sat
 
 # false in der CI: Timer nur aktivieren, nicht starten (keine Platte).

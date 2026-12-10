@@ -1,6 +1,6 @@
 # Richtet die SMART-Überwachung der externen Platte ein: smartmontools,
-# Einstellungen, Units und Timer für Werte (alle 15 Minuten) und Selbsttest
-# (wöchentlich). Das Skript selbst (scripts/smart) kommt über den Deploy-Timer.
+# Einstellungen, Units und Timer für Werte und Selbsttest (Takt in den
+# Timern). Das Skript selbst (scripts/smart) kommt über den Deploy-Timer.
 
 - name: Smartmontools installieren
   ansible.builtin.apt:
