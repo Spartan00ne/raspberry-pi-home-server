@@ -114,6 +114,72 @@ groups:
           summary: "Platte unter /mnt/data ist nicht eingehängt"
           description: "Backup und Cloud-Speicher haben kein Ziel. Prüfen mit: findmnt /mnt/data und journalctl -u mnt-data.mount"
 
+  # SMART-Werte der externen Platte aus scripts/smart (smart-metrics.timer, alle
+  # 15 Minuten, Takt nur dort ändern; docs/backup.md#smart). for: 30m heißt
+  # zwei Läufe hintereinander.
+  # Alle Stufen sind warning: Ein Plattendefekt bleibt bestehen, und ein
+  # Dauer-critical würde über die Inhibit-Regel im Alertmanager jede andere
+  # Warnung des Pi unterdrücken (z. B. BackupFehlgeschlagen).
+  - name: smart
+    rules:
+      - alert: PlatteSektorenNeuZugewiesen
+        expr: smart_attribute_raw{id="5"} > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Neu zugewiesene Sektoren auf der Platte: {{ $value | printf \"%.0f\" }}"
+          description: "Die Platte hat defekte Sektoren durch Reservesektoren ersetzt (SMART 5). Steigt der Wert, fällt sie bald aus: Backup prüfen und Ersatz planen (docs/backup.md#smart)."
+
+      - alert: PlatteSektorenSchwebend
+        expr: smart_attribute_raw{id="197"} > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Schwebende Sektoren auf der Platte: {{ $value | printf \"%.0f\" }}"
+          description: "Die Platte konnte Sektoren nicht lesen (SMART 197). Dort liegende Daten sind womöglich verloren: Backup prüfen und Ersatz planen (docs/backup.md#smart)."
+
+      - alert: PlatteSelbsttestFehlgeschlagen
+        expr: smart_selftest_failed == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "SMART-Selbsttest der Platte fehlgeschlagen"
+          description: "Die Platte hat ihren eigenen Test nicht bestanden. Backup prüfen und Ersatz planen. Selbsttest-Log ansehen: docs/backup.md#smart"
+
+      - alert: PlatteSmartNichtLesbar
+        expr: smart_read_success == 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "SMART-Werte der Platte nicht lesbar"
+          description: "smartctl erreicht die Platte nicht. Prüfen mit: journalctl -u smart-metrics (docs/backup.md#smart)"
+
+      # absent(): Nach einem Neuaufbau meldet sich der Alarm, bis der Timer
+      # zum ersten Mal gelaufen ist.
+      - alert: PlatteSmartVeraltet
+        expr: time() - smart_last_run_timestamp_seconds > 3600 or absent(smart_last_run_timestamp_seconds)
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "SMART-Werte der Platte werden nicht aktualisiert"
+          description: "smart-metrics.timer läuft vermutlich nicht. Prüfen mit: systemctl list-timers smart-metrics.timer und journalctl -u smart-metrics"
+
+      # Gemessen in Betriebszeit der Platte (lifetime_hours des neuesten
+      # abgeschlossenen Tests im Selbsttest-Log; abgebrochene zählen nicht).
+      # 8 Tage passen zum wöchentlichen smart-selftest.timer; dieselbe Schwelle
+      # steht im Dashboard Cloud-Speicher (Panel „Letzter Selbsttest vor“).
+      # unless: Auch eine Platte ohne jeden geloggten Test meldet sich. Ist sie
+      # nicht lesbar, meldet das PlatteSmartNichtLesbar.
+      - alert: PlatteSelbsttestVeraltet
+        expr: |
+          smart_power_on_seconds - smart_selftest_last_power_on_seconds > 8 * 86400
+          or (smart_read_success == 1 unless on(instance, job) smart_selftest_last_power_on_seconds)
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "Seit über 8 Tagen kein SMART-Selbsttest der Platte"
+          description: "smart-selftest.timer startet wöchentlich einen langen Selbsttest. Prüfen mit: systemctl list-timers smart-selftest.timer und journalctl -u smart-selftest"
+
   - name: container
     rules:
       - alert: ContainerAusgefallen

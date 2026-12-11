@@ -18,3 +18,6 @@ app_start_services: false
 
 # Keine externe Platte: kein restic-Repository anlegen
 backup_init_repo: false
+
+# Keine externe Platte: SMART-Timer nur aktivieren, nicht starten
+smart_start_timers: false

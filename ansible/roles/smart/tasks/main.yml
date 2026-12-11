@@ -1,0 +1,49 @@
+# Richtet die SMART-Überwachung der externen Platte ein: smartmontools,
+# Einstellungen, Units und Timer für Werte und Selbsttest (Takt in den
+# Timern). Das Skript selbst (scripts/smart) kommt über den Deploy-Timer.
+
+- name: Smartmontools installieren
+  ansible.builtin.apt:
+    name: smartmontools
+    state: present
+    install_recommends: false
+  register: smart_install
+
+# Der Daemon aus dem Paket würde die Platten ein zweites Mal überwachen und
+# per Mail melden, die es hier nicht gibt. Werte und Alarme laufen über
+# Prometheus. Im Check-Modus fehlt die Unit noch, solange das Paket nur
+# angezeigt wird; die Änderung zeigt dann schon die Installation.
+- name: Smartd abschalten
+  ansible.builtin.systemd_service:
+    name: smartmontools.service
+    enabled: false
+    state: stopped
+  when: not (ansible_check_mode and smart_install is changed)
+
+- name: Einstellungen für scripts/smart
+  ansible.builtin.template:
+    src: homepage-smart.j2
+    dest: /etc/default/homepage-smart
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Systemd-Units installieren
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ item }}"
+    dest: "/etc/systemd/system/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ smart_systemd_units }}"
+  notify: Systemd neu einlesen (SMART-Units)
+
+- name: Geänderte Units sofort einlesen
+  ansible.builtin.meta: flush_handlers
+
+- name: Timer aktivieren
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: "{{ 'started' if smart_start_timers else omit }}"
+  loop: "{{ smart_timers }}"

@@ -1,0 +1,17 @@
+[Unit]
+Description=SMART-Werte der externen Platte für node_exporter schreiben
+Documentation=file:///home/simeon/homepage/docs/backup.md
+
+[Service]
+Type=oneshot
+# root: smartctl braucht direkten Zugriff auf das Gerät. Platte und Gerätetyp
+# aus /etc/default/homepage-smart (Ansible, Rolle smart).
+EnvironmentFile=/etc/default/homepage-smart
+ExecStart=/home/simeon/homepage/scripts/smart metrics /run/pi-metrics
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# "-": Fehlt das Verzeichnis (legt pi-metrics.service an), meldet das Skript
+# den Fehler, statt dass die Unit schon beim Start scheitert.
+ReadWritePaths=-/run/pi-metrics
+PrivateTmp=yes
