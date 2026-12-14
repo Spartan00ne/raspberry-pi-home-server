@@ -158,7 +158,8 @@ Prometheus:
   node-exporters (`/run/pi-metrics`).
 - `smart-selftest.timer` startet samstags um 04:00 einen langen Selbsttest
   (ca. 2,5 Stunden). Er läuft in der Platte selbst; das Ergebnis steht danach
-  im Selbsttest-Log. Ein abgebrochener Test zählt nicht als Selbsttest.
+  im Selbsttest-Log. Ein abgebrochener Test zählt nicht als Selbsttest, ein
+  laufender schon.
 - Die Platte wird über die UUID ihres Dateisystems gefunden (`storage_uuid`),
   der Gerätetyp für `smartctl -d` ist `smart_device_type` (Standard `sat`).
   Beides steht in `/etc/default/homepage-smart`. Braucht eine neue Bridge
@@ -169,7 +170,7 @@ Prometheus warnt ([Monitoring](../monitoring/README.md#alarme)):
 - ab dem ersten neu zugewiesenen (SMART 5) oder schwebenden Sektor
   (SMART 197). Beim Stand oben ist das jede Verschlechterung.
 - bei einem fehlgeschlagenen Selbsttest und wenn seit über 8 Tagen keiner
-  abgeschlossen wurde.
+  bestanden, fehlgeschlagen oder gelaufen ist (abgebrochene zählen nicht).
 - wenn die Werte nicht lesbar sind oder der Timer nichts mehr liefert.
 
 Alle Alarme sind Warnungen: Ein Plattendefekt bleibt bestehen und würde als

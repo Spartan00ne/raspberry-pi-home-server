@@ -63,6 +63,25 @@ def add(name, help_text, value, labels=None):
 def hours(h):
     return None if h is None else h * 3600
 
+# Zustand eines Selbsttests aus seinem Statusbyte (oberes Halbbyte, ATA):
+# 0 bestanden, 1 und 2 abgebrochen, 3 bis 8 fehlgeschlagen, 15 läuft, Rest
+# reserviert. Nicht passed aus dem JSON: smartctl setzt es im Selbsttest-Log
+# auch für einen laufenden Test auf true (am Pi gesehen) und für einen
+# abgebrochenen wohl ebenso, false nur bei einem Fehler.
+def selftest_state(value):
+    if not isinstance(value, int):
+        return None
+    code = value >> 4
+    if code == 0:
+        return "passed"
+    if 3 <= code <= 8:
+        return "failed"
+    if code == 15:
+        return "running"
+    if code in (1, 2):
+        return "aborted"
+    return "unknown"
+
 def esc(v):
     return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
@@ -93,18 +112,19 @@ if ok:
     if isinstance(status, dict):
         add("smart_selftest_status", "Statusbyte des letzten Selbsttests (0 = bestanden, 240-255 = läuft).",
             status.get("value"))
-        # passed fehlt, solange ein Test läuft oder wenn er abgebrochen wurde.
         add("smart_selftest_failed", "1, wenn der letzte Selbsttest fehlgeschlagen ist.",
-            int(status.get("passed") is False))
-    # Neuester abgeschlossener Test (bestanden oder fehlgeschlagen). Abgebrochene
-    # und laufende Tests haben kein passed; zählten sie mit, bliebe ein immer
-    # wieder abgebrochener Test unbemerkt (PlatteSelbsttestVeraltet).
-    finished = [t for t in get("ata_smart_self_test_log", "standard", "table") or []
-                if isinstance(t, dict) and "passed" in (t.get("status") or {})]
-    if finished:
+            int(selftest_state(status.get("value")) == "failed"))
+    # Neuester Test, der zählt: bestanden, fehlgeschlagen oder läuft gerade.
+    # Abgebrochene zählen nicht, sonst bliebe ein immer wieder abgebrochener
+    # Test unbemerkt (PlatteSelbsttestVeraltet). Ein laufender zählt, damit der
+    # erste Test (ca. 2,5 h) nicht schon nach einer Stunde als fehlend gilt.
+    counted = [t for t in get("ata_smart_self_test_log", "standard", "table") or []
+               if isinstance(t, dict)
+               and selftest_state((t.get("status") or {}).get("value")) in ("passed", "failed", "running")]
+    if counted:
         add("smart_selftest_last_power_on_seconds",
-            "Betriebszeit der Platte beim letzten abgeschlossenen Selbsttest (volle Stunden).",
-            hours(finished[0].get("lifetime_hours")))
+            "Betriebszeit der Platte beim letzten bestandenen, fehlgeschlagenen oder laufenden Selbsttest (volle Stunden).",
+            hours(counted[0].get("lifetime_hours")))
 
 add("smart_smartctl_exit_code", "Exit-Code von smartctl (Bitmaske, siehe man smartctl).", rc)
 add("smart_read_success", "1, wenn die SMART-Werte gelesen werden konnten.", int(ok))
