@@ -39,8 +39,8 @@ Läuft bei jedem Push, jedem Pull Request und manuell.
 
 | Job | Prüft |
 |---|---|
-| **Lint** | Workflows samt `run:`-Blöcken (actionlint), Shell-Skripte (ShellCheck), Python-API (Ruff, Regeln in [`api/ruff.toml`](../api/ruff.toml)), Dockerfile (Hadolint), PowerShell-Skript des [Backup-Ziels](backup-ziel.md) (PSScriptAnalyzer, alle Regeln), Grafana-Dashboards (gültiges JSON), Zeilenlänge der Doku (markdownlint, Regeln in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) |
-| **Konfiguration prüfen** | beide Compose-Dateien, Prometheus-Konfiguration und Regeln (`promtool check`), [Unit-Tests der Alarme](../monitoring/prometheus/tests/alerts_test.yml) (`promtool test rules`), Alertmanager (`amtool`), Blackbox-Exporter, nginx (`nginx -t`) |
+| **Lint** | Workflows samt `run:`-Blöcken (actionlint), Shell-Skripte und ihre Tests (ShellCheck), Python-API (Ruff, Regeln in [`api/ruff.toml`](../api/ruff.toml)), Dockerfile (Hadolint), PowerShell-Skript des [Backup-Ziels](backup-ziel.md) (PSScriptAnalyzer, alle Regeln), Grafana-Dashboards (gültiges JSON), Zeilenlänge der Doku (markdownlint, Regeln in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) |
+| **Konfiguration prüfen** | beide Compose-Dateien, Prometheus-Konfiguration und Regeln (`promtool check`), [Unit-Tests der Alarme](../monitoring/prometheus/tests/alerts_test.yml) (`promtool test rules`), Alertmanager (`amtool`), Blackbox-Exporter, nginx (`nginx -t`), [Tests von `scripts/smart`](../tests/smart/README.md) samt Format der Metriken (`promtool check metrics`) |
 | **Image bauen (arm64)** | baut die Dashboard-API auf einem nativen ARM64-Runner, startet sie und fragt `/api/health` und `/api/status` ab. Nur auf `main`: Push nach GHCR als `sha-<commit>` und `main`. |
 
 Die Prüfwerkzeuge laufen in genau den Image-Versionen, die in den
@@ -89,6 +89,26 @@ Läuft als `homepage-deploy.service` alle 2 Minuten
 
 Jedes Image ist an einen Commit gebunden. Welche Version läuft, steht damit
 immer eindeutig fest, und ein Rollback ist einfach der vorherige Commit.
+
+### Deploy-Timer und Ansible: wer was ausrollt
+
+Ein Merge auf `main` kommt auf zwei Wegen auf den Pi, zu verschiedenen Zeiten:
+
+| Weg | Bringt | Wann |
+|---|---|---|
+| Deploy-Timer | Checkout, Container, nginx, Alarmregeln, Dashboards, Skripte in `scripts/` | wenige Minuten nach grüner CI |
+| Ansible ([ansible.md](ansible.md)) | Pakete, `/etc`, systemd-Units und Timer, Secrets | erst beim nächsten Lauf vom Controller |
+
+Bringt ein PR beides, etwa eine neue Rolle mit Units und dazu Alarmregeln,
+liegen die Regeln schon auf dem Pi, bevor Ansible gelaufen ist. Ein Alarm mit
+`absent()` auf eine Metrik der neuen Units schlägt in dieser Lücke an. Deshalb:
+
+- Ansible mit dem Tag der Rolle direkt nach dem Merge laufen lassen, bevor das
+  `for` des Alarms abläuft.
+- Im PR schreiben, dass nach dem Merge ein Ansible-Lauf nötig ist und welcher.
+
+Skripte in `scripts/`, die eine Unit startet, kommen dagegen mit dem
+Deploy-Timer: Eine Änderung nur am Skript braucht kein Ansible.
 
 ### Überwachung des Deployments
 
@@ -194,5 +214,7 @@ den Revert wie jede andere Änderung aus.
 
 Änderungen an systemd-Units (`deploy/systemd/`, `monitoring/systemd/`) werden
 nicht automatisch installiert, weil das Root-Rechte auf Systemebene braucht.
-Das Skript weist im Log darauf hin; installiert wird wie in der Ersteinrichtung.
-Das übernimmt `ansible-playbook site.yml --tags app` (siehe [ansible.md](ansible.md)).
+Das Skript weist im Log darauf hin. Installiert werden sie mit Ansible, mit dem
+Tag der Rolle, die die Unit kopiert. Welche das ist, steht in
+`ansible/roles/*/defaults/main.yml` (Listen `*_systemd_units`), siehe auch
+[oben](#deploy-timer-und-ansible-wer-was-ausrollt).

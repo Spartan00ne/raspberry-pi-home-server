@@ -164,6 +164,8 @@ Prometheus:
   der Gerätetyp für `smartctl -d` ist `smart_device_type` (Standard `sat`).
   Beides steht in `/etc/default/homepage-smart`. Braucht eine neue Bridge
   einen anderen Typ, zeigt `sudo smartctl --scan` ihn meist an.
+- Wie das Skript die smartctl-Ausgabe auswertet, prüfen
+  [Tests mit echter Ausgabe vom Pi](../tests/smart/README.md).
 
 Prometheus warnt ([Monitoring](../monitoring/README.md#alarme)):
 

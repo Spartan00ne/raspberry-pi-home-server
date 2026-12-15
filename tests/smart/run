@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Tests für scripts/smart metrics. Herkunft der Testdaten: README.md hier.
+#
+# smartctl und lsblk sind durch bin/ ersetzt. Jeder Fall prüft den Exit-Code,
+# die erwarteten Werte und das Format (promtool check metrics).
+# PROMTOOL: Aufruf von promtool, Standard "promtool"; die CI setzt docker run.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../../scripts/smart"
+read -ra promtool <<<"${PROMTOOL:-promtool}"
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+failed=0
+
+# check NAME EXIT_CODE [METRIK=WERT ...]; WERT "-" heißt: Metrik fehlt.
+# Weitere Umgebung (FIXTURE, FAKE_RC, FAKE_NO_DISK) steht vor dem Aufruf.
+check() {
+  local name=$1 want_rc=$2 rc=0 pair metric want got ok=1
+  shift 2
+  rm -f "$out/smart.prom"
+  PATH="$here/bin:$PATH" SMART_DISK_UUID=test SMART_DEVICE_TYPE=sat \
+    "$script" metrics "$out" 2>/dev/null || rc=$?
+  [[ "$rc" == "$want_rc" ]] || { echo "  Exit-Code $rc, erwartet $want_rc"; ok=0; }
+  for pair in "$@"; do
+    metric=${pair%=*} want=${pair##*=}
+    got="$(awk -v m="$metric" '$1 == m { print $2 }' "$out/smart.prom")"
+    [[ "${got:--}" == "$want" ]] || { echo "  $metric = ${got:--}, erwartet $want"; ok=0; }
+  done
+  "${promtool[@]}" check metrics < "$out/smart.prom" || ok=0
+  if (( ok )); then echo "ok      $name"; else echo "FEHLER  $name"; failed=1; fi
+}
+
+h() { echo $(( $1 * 3600 )); }
+sektoren=('smart_attribute_raw{id="5",name="Reallocated_Sector_Ct"}=0'
+          'smart_attribute_raw{id="197",name="Current_Pending_Sector"}=0')
+
+FIXTURE="$here/abgeschlossen.json" check "abgeschlossen" 0 \
+  smart_read_success=1 smart_health_passed=1 "${sektoren[@]}" \
+  smart_temperature_celsius=34 smart_power_on_seconds="$(h 3507)" \
+  smart_selftest_status=0 smart_selftest_failed=0 \
+  smart_selftest_last_power_on_seconds="$(h 3430)"
+FIXTURE="$here/laeuft.json" check "laeuft" 0 \
+  smart_selftest_status=249 smart_selftest_failed=0 \
+  smart_selftest_last_power_on_seconds="$(h 3431)"
+FIXTURE="$here/abgebrochen.json" check "abgebrochen" 0 \
+  smart_selftest_status=16 smart_selftest_failed=0 \
+  smart_selftest_last_power_on_seconds="$(h 3430)"
+FIXTURE="$here/nur-abgebrochen.json" check "nur-abgebrochen" 0 \
+  smart_selftest_failed=0 smart_selftest_last_power_on_seconds=-
+FIXTURE="$here/fehlgeschlagen.json" check "fehlgeschlagen" 0 \
+  smart_selftest_status=121 smart_selftest_failed=1 \
+  smart_selftest_last_power_on_seconds="$(h 3431)"
+FIXTURE="$here/ohne-selbsttest.json" check "ohne-selbsttest" 0 \
+  smart_read_success=1 smart_selftest_last_power_on_seconds=-
+FIXTURE=/dev/null FAKE_RC=2 check "smartctl-fehler" 1 \
+  smart_read_success=0 smart_smartctl_exit_code=2 smart_temperature_celsius=-
+FAKE_NO_DISK=1 check "keine-platte" 1 \
+  smart_read_success=0 smart_smartctl_exit_code=2
+
+exit "$failed"
