@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Ersatz für lsblk in tests/smart/run: findet die Platte sda, mit
+# FAKE_NO_DISK=1 keine.
+[[ -n "${FAKE_NO_DISK:-}" ]] && exit 32
+echo sda
