@@ -287,3 +287,220 @@ tests:
       - eval_time: 25m
         alertname: PlatteFuellstandHoch
         exp_alerts: []
+
+  # SMART: 2 neu zugewiesene Sektoren ab t=0. Alarm erst nach 30 Minuten (zwei
+  # Läufe von smart-metrics.timer), nicht schon beim ersten Wert.
+  - interval: 1m
+    input_series:
+      - series: 'smart_attribute_raw{id="5", name="Reallocated_Sector_Ct", instance="raspberry-pi", job="node"}'
+        values: '2x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PlatteSektorenNeuZugewiesen
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: PlatteSektorenNeuZugewiesen
+        exp_alerts:
+          - exp_labels: {severity: warning, id: "5", name: Reallocated_Sector_Ct, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "Neu zugewiesene Sektoren auf der Platte: 2"
+              description: "Die Platte hat defekte Sektoren durch Reservesektoren ersetzt (SMART 5). Steigt der Wert, fällt sie bald aus: Backup prüfen und Ersatz planen (docs/backup.md#smart)."
+
+  # SMART: keine neu zugewiesenen Sektoren, kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_attribute_raw{id="5", name="Reallocated_Sector_Ct", instance="raspberry-pi", job="node"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSektorenNeuZugewiesen
+        exp_alerts: []
+
+  # SMART: 1 schwebender Sektor ab t=0. Alarm nach 30 Minuten.
+  - interval: 1m
+    input_series:
+      - series: 'smart_attribute_raw{id="197", name="Current_Pending_Sector", instance="raspberry-pi", job="node"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PlatteSektorenSchwebend
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: PlatteSektorenSchwebend
+        exp_alerts:
+          - exp_labels: {severity: warning, id: "197", name: Current_Pending_Sector, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "Schwebende Sektoren auf der Platte: 1"
+              description: "Die Platte konnte Sektoren nicht lesen (SMART 197). Dort liegende Daten sind womöglich verloren: Backup prüfen und Ersatz planen (docs/backup.md#smart)."
+
+  # SMART: keine schwebenden Sektoren, kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_attribute_raw{id="197", name="Current_Pending_Sector", instance="raspberry-pi", job="node"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSektorenSchwebend
+        exp_alerts: []
+
+  # SMART: Der letzte Selbsttest ist ab t=0 fehlgeschlagen. Alarm nach 30 Minuten.
+  - interval: 1m
+    input_series:
+      - series: 'smart_selftest_failed{instance="raspberry-pi", job="node"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PlatteSelbsttestFehlgeschlagen
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: PlatteSelbsttestFehlgeschlagen
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "SMART-Selbsttest der Platte fehlgeschlagen"
+              description: "Die Platte hat ihren eigenen Test nicht bestanden. Backup prüfen und Ersatz planen. Selbsttest-Log ansehen: docs/backup.md#smart"
+
+  # SMART: Selbsttest bestanden (oder läuft gerade), kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_selftest_failed{instance="raspberry-pi", job="node"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSelbsttestFehlgeschlagen
+        exp_alerts: []
+
+  # SMART: Das Lesen schlägt ab t=0 fehl (Platte weg, Bridge hängt). Alarm nach
+  # 30 Minuten.
+  - interval: 1m
+    input_series:
+      - series: 'smart_read_success{instance="raspberry-pi", job="node"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PlatteSmartNichtLesbar
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: PlatteSmartNichtLesbar
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "SMART-Werte der Platte nicht lesbar"
+              description: "smartctl erreicht die Platte nicht. Prüfen mit: journalctl -u smart-metrics (docs/backup.md#smart)"
+
+  # SMART: Lesen klappt, kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_read_success{instance="raspberry-pi", job="node"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSmartNichtLesbar
+        exp_alerts: []
+
+  # SMART: letzter Lauf bei t=0. Nach einer Stunde ist der Wert veraltet, nach
+  # weiteren 15 Minuten kommt der Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_last_run_timestamp_seconds{instance="raspberry-pi", job="node"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: PlatteSmartVeraltet
+        exp_alerts: []
+      - eval_time: 77m
+        alertname: PlatteSmartVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "SMART-Werte der Platte werden nicht aktualisiert"
+              description: "smart-metrics.timer läuft vermutlich nicht. Prüfen mit: systemctl list-timers smart-metrics.timer und journalctl -u smart-metrics"
+
+  # SMART: Der Timer läuft (Zeitstempel folgt der Uhr), kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_last_run_timestamp_seconds{instance="raspberry-pi", job="node"}'
+        values: '0+60x120'
+    alert_rule_test:
+      - eval_time: 110m
+        alertname: PlatteSmartVeraltet
+        exp_alerts: []
+
+  # SMART: Die Metrik fehlt ganz (Timer nie gelaufen oder node-exporter weg).
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="raspberry-pi", job="node"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PlatteSmartVeraltet
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: PlatteSmartVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "SMART-Werte der Platte werden nicht aktualisiert"
+              description: "smart-metrics.timer läuft vermutlich nicht. Prüfen mit: systemctl list-timers smart-metrics.timer und journalctl -u smart-metrics"
+
+  # SMART: Der letzte Selbsttest ist 200 Betriebsstunden (720000 s) her (über 8 Tage).
+  # Alarm nach einer Stunde.
+  - interval: 1m
+    input_series:
+      - series: 'smart_power_on_seconds{instance="raspberry-pi", job="node"}'
+        values: '4320000x70'
+      - series: 'smart_selftest_last_power_on_seconds{instance="raspberry-pi", job="node"}'
+        values: '3600000x70'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "Seit über 8 Tagen kein SMART-Selbsttest der Platte"
+              description: "smart-selftest.timer startet wöchentlich einen langen Selbsttest. Prüfen mit: systemctl list-timers smart-selftest.timer und journalctl -u smart-selftest"
+
+  # SMART: Der letzte Selbsttest ist 190 Betriebsstunden (684000 s) her, kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_power_on_seconds{instance="raspberry-pi", job="node"}'
+        values: '4284000x90'
+      - series: 'smart_selftest_last_power_on_seconds{instance="raspberry-pi", job="node"}'
+        values: '3600000x90'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts: []
+
+  # SMART: Die Platte ist lesbar, hat aber noch nie einen Selbsttest geloggt.
+  - interval: 1m
+    input_series:
+      - series: 'smart_read_success{instance="raspberry-pi", job="node"}'
+        values: '1x70'
+      - series: 'smart_power_on_seconds{instance="raspberry-pi", job="node"}'
+        values: '11066400x70'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "Seit über 8 Tagen kein SMART-Selbsttest der Platte"
+              description: "smart-selftest.timer startet wöchentlich einen langen Selbsttest. Prüfen mit: systemctl list-timers smart-selftest.timer und journalctl -u smart-selftest"
+
+  # SMART: Die Platte ist nicht lesbar. Das meldet PlatteSmartNichtLesbar,
+  # nicht dieser Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'smart_read_success{instance="raspberry-pi", job="node"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: PlatteSelbsttestVeraltet
+        exp_alerts: []
