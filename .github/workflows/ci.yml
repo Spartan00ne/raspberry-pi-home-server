@@ -11,12 +11,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Einmal pro Woche alles, auch den Ansible-Testlauf: Paketquellen (Docker,
+  # Tailscale, Debian) ändern sich, ohne dass sich im Repo etwas ändert.
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
 
+# Das Ereignis gehört in die Gruppe: Sonst bricht der wöchentliche Lauf einen
+# Push-Lauf auf main ab, und scripts/deploy rollt den Commit nicht aus.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -149,8 +155,51 @@ jobs:
           docker run --rm \
             -v "$PWD/nginx:/etc/nginx/conf.d:ro" "$NGINX_IMAGE" nginx -t
 
+  # Der Ansible-Job dauert knapp 4 Minuten, die anderen unter einer. Er läuft
+  # deshalb nur, wenn sich etwas ändert, das in den Testlauf eingeht. Ein
+  # übersprungener Job zählt als Erfolg: Der Workflow wird grün, und
+  # scripts/deploy rollt aus.
+  changes:
+    name: Geänderte Pfade
+    runs-on: ubuntu-24.04
+    outputs:
+      ansible: ${{ steps.diff.outputs.ansible }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Betrifft die Änderung Ansible?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Alles, was das Playbook liest: die Rollen und Inventare, die
+          # systemd-Units, die es aus deploy/systemd kopiert, und dieser Workflow.
+          pattern='^(ansible/|deploy/systemd/|\.github/workflows/ci\.yml$)'
+          case "$EVENT" in
+            # Merge-Commit des PRs gegen den Stand von main, auf dem er aufsetzt.
+            pull_request) base=HEAD^1 ;;
+            push) base=$BEFORE ;;
+            *) base= ;;   # schedule, workflow_dispatch: immer alles
+          esac
+          # Neuer Branch (before = 0000…) oder Force-Push (before nicht mehr da):
+          # Vergleich unmöglich, also sicherheitshalber testen.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            ansible=true
+          elif git diff --name-only "$base" HEAD | grep -qE "$pattern"; then
+            ansible=true
+          else
+            ansible=false
+          fi
+          echo "Ansible-Testlauf: $ansible (Basis: ${base:-keine})"
+          echo "ansible=$ansible" >> "$GITHUB_OUTPUT"
+
   ansible:
     name: Ansible (Lint + Testlauf)
+    needs: changes
+    if: needs.changes.outputs.ansible == 'true'
     # Gleiche Architektur wie der Pi (arm64), damit z. B. das Docker-Repo stimmt.
     runs-on: ubuntu-24.04-arm
     env:
