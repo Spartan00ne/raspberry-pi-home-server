@@ -35,13 +35,15 @@ Shell-Skript und einem systemd-Timer.
 
 ## CI: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
-Läuft bei jedem Push, jedem Pull Request und manuell.
+Läuft bei jedem Push, jedem Pull Request, manuell und einmal pro Woche
+(montags früh).
 
 | Job | Prüft |
 |---|---|
 | **Lint** | Workflows samt `run:`-Blöcken (actionlint), Shell-Skripte und ihre Tests (ShellCheck), Python-API (Ruff, Regeln in [`api/ruff.toml`](../api/ruff.toml)), Dockerfile (Hadolint), PowerShell-Skript des [Backup-Ziels](backup-ziel.md) (PSScriptAnalyzer, alle Regeln), Grafana-Dashboards (gültiges JSON), Zeilenlänge der Doku (markdownlint, Regeln in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) |
 | **Konfiguration prüfen** | beide Compose-Dateien, Prometheus-Konfiguration und Regeln (`promtool check`), [Unit-Tests der Alarme](../monitoring/prometheus/tests/alerts_test.yml) (`promtool test rules`), Alertmanager (`amtool`), Blackbox-Exporter, nginx (`nginx -t`), [Tests von `scripts/smart`](../tests/smart/README.md) samt Format der Metriken (`promtool check metrics`) |
 | **Image bauen (arm64)** | baut die Dashboard-API auf einem nativen ARM64-Runner, startet sie und fragt `/api/health` und `/api/status` ab. Nur auf `main`: Push nach GHCR als `sha-<commit>` und `main`. |
+| **Ansible (Lint + Testlauf)** | Lint und ein Testlauf des Playbooks in einem Container, siehe [ansible.md](ansible.md#tests). Läuft nur, wenn sich `ansible/`, `deploy/systemd/` oder `ci.yml` ändert, außerdem beim wöchentlichen und beim manuellen Lauf. |
 
 Die Prüfwerkzeuge laufen in genau den Image-Versionen, die in den
 Compose-Dateien stehen. Ein Versionssprung in Compose wird also automatisch mit

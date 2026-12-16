@@ -58,7 +58,11 @@ deshalb keine neuen Commits und ändert keine getrackten Dateien im Checkout.
 
 ## Tests
 
-Die CI (`.github/workflows/ci.yml`, Job *Ansible*) prüft jeden Pull Request:
+Die CI (`.github/workflows/ci.yml`, Job *Ansible*) prüft jeden Pull Request,
+der `ansible/`, `deploy/systemd/` (die Units kopiert das Playbook) oder
+`ci.yml` ändert. Andere Änderungen überspringen den Job, er dauert knapp vier
+Minuten. Einmal pro Woche und beim manuellen Start läuft er immer, weil sich
+Paketquellen auch ohne Commit ändern:
 
 1. Die Vault-Dateien sind verschlüsselt, und kein Handler-Name kommt in zwei
    Rollen vor. Sonst löst `notify` womöglich den Handler der anderen Rolle aus.
