@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Ersatz für smartctl in tests/smart/run: gibt die Testdatei aus $FIXTURE aus
+# und endet mit dem Exit-Code aus $FAKE_RC.
+[[ -n "${FIXTURE:-}" ]] && cat "$FIXTURE"
+exit "${FAKE_RC:-0}"
