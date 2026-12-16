@@ -107,7 +107,7 @@ wurde so, wie auch ein späterer Wechsel abläuft:
 ```bash
 # 1. Repository auf die SD-Karte kopieren und die Kopie prüfen
 sudo rsync -a /mnt/data/restic-monitoring/ /var/tmp/restic-umzug/
-sudo env RESTIC_REPOSITORY=/var/tmp/restic-umzug RESTIC_PASSWORD_FILE=/etc/restic/password \
+sudo env RESTIC_REPOSITORY=/var/tmp/restic-umzug RESTIC_PASSWORD_FILE=/etc/restic/monitoring.password \
   restic check --read-data
 
 # 2. Neue Platte anschließen, Gerät prüfen (lsblk), eine Partition, ext4
@@ -121,7 +121,7 @@ cd ansible && ansible-playbook site.yml --tags storage,smart
 # 4. Zurückkopieren, prüfen, Backup und Restore-Test auslösen
 sudo rsync -a --chown=root:root /var/tmp/restic-umzug/ /mnt/data/restic-monitoring/
 ansible-playbook site.yml --tags storage,backup   # Rechte und Pfad
-sudo sh -c 'set -a; . /etc/restic/env; restic check --read-data'
+sudo sh -c 'set -a; . /etc/restic/monitoring.env; restic check --read-data'
 sudo systemctl start homepage-backup.service homepage-restore-test.service
 ansible-playbook site.yml --check                 # changed=0
 sudo rm -rf /var/tmp/restic-umzug                 # erst wenn alles grün ist
@@ -196,14 +196,32 @@ eine neue Platte planen (siehe oben).
 ## Einrichtung
 
 Die Rolle `backup` ([`ansible/roles/backup`](../ansible/roles/backup)) installiert
-restic, legt Passwort (`vault_restic_password`) und Einstellungen unter
-`/etc/restic/` ab (nur root), legt das Repository einmalig an und aktiviert die
-Timer:
+restic, legt je Profil Passwort und Einstellungen unter `/etc/restic/` ab (nur
+root), legt die Repositorys einmalig an und aktiviert die Timer:
 
 ```bash
 cd ansible
 ansible-playbook site.yml --tags backup
 ```
+
+### Profile
+
+Jedes restic-Repository hat ein Profil. Das Monitoring-Backup ist das Profil
+`monitoring`, der Cloud-Speicher bekommt ein eigenes. Ein Profil besteht aus
+zwei Teilen, die über den Namen zusammengehören:
+
+| Teil | Wo | Inhalt |
+|---|---|---|
+| Profil | [`scripts/backup-profiles/<name>`](../scripts/backup-profiles/monitoring) | Volumes, betroffene Container, Hostname der Snapshots, Metrikpräfixe |
+| Zugangsdaten | `/etc/restic/<name>.env` und `<name>.password` (Rolle `backup`, `backup_profiles`) | Repository, Passwortdatei, Cache, Mountpunkt der Platte |
+
+Die Skripte binden [`scripts/backup-lib`](../scripts/backup-lib) ein und laden
+ihr Profil mit `load_profile <name>`. Zugangsdaten aus der Umgebung werden dabei
+verworfen, ein Skript arbeitet also nie versehentlich mit dem Repository eines
+anderen Profils. Die Sperre gegen gleichzeitige Läufe gilt je Profil, ein
+langer Lauf des einen hält die anderen nicht auf.
+[`tests/backup/run`](../tests/backup/run) prüft Profil, Zugangsdaten und
+Metriken (CI-Job „Konfiguration prüfen“).
 
 Das restic-Passwort steht nur im Vault. Geht das Vault-Passwort verloren,
 sind auch die Backups nicht mehr lesbar. Es gehört deshalb in den
@@ -217,8 +235,8 @@ sudo systemctl start homepage-backup.service        # Backup jetzt
 sudo systemctl start homepage-restore-test.service  # Restore-Test jetzt
 journalctl -u homepage-backup -u homepage-restore-test
 
-# restic direkt (Einstellungen aus /etc/restic/env)
-sudo sh -c 'set -a; . /etc/restic/env; restic snapshots'
+# restic direkt (Einstellungen aus /etc/restic/monitoring.env)
+sudo sh -c 'set -a; . /etc/restic/monitoring.env; restic snapshots'
 ```
 
 Die Metriken landen über den Textfile-Collector im node_exporter. Dauerhaft
@@ -254,7 +272,7 @@ ist `force=true` richtig. Mit `force=true` wird der aktuelle Stand vorher noch
 gesichert (Tag `pre-restore`), der Restore lässt sich also rückgängig machen:
 
 ```bash
-sudo sh -c 'set -a; . /etc/restic/env; restic snapshots --tag pre-restore'
+sudo sh -c 'set -a; . /etc/restic/monitoring.env; restic snapshots --tag pre-restore'
 ansible-playbook restore.yml -e snapshot=<id> -e force=true
 ```
 

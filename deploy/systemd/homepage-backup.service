@@ -6,7 +6,7 @@ After=docker.service
 [Service]
 Type=oneshot
 # root: Docker und die Volumes unter /var/lib/docker. Repository-Zugang aus
-# /etc/restic/env (Ansible, Rolle backup).
+# /etc/restic/monitoring.env (Ansible, Rolle backup; Profil monitoring).
 ExecStart=/home/simeon/homepage/scripts/backup
 TimeoutStartSec=1h
 Nice=10

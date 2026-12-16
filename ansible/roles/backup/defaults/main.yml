@@ -12,6 +12,19 @@ backup_repository: "{{ backup_mount }}/restic-monitoring"
 # Repository anlegen, falls es noch keins gibt. In der CI aus (keine Platte).
 backup_init_repo: true
 
+# Ein Profil je restic-Repository. Der Name verbindet die Zugangsdaten
+# (/etc/restic/<name>.env und <name>.password) mit dem Profil im Repo
+# (scripts/backup-profiles/<name>), das load_profile in scripts/backup-lib lädt.
+#   repository: RESTIC_REPOSITORY
+#   password:   Passwort des Repositorys (Vault)
+#   mount:      optional; ohne eingehängten Mountpunkt bricht require_repo ab,
+#               und das Repository wird nicht angelegt
+backup_profiles:
+  - name: monitoring
+    repository: "{{ backup_repository }}"
+    password: "{{ backup_password }}"
+    mount: "{{ backup_mount }}"
+
 # Besitzer des Textfile-Verzeichnisses des node_exporters (wie pi-metrics).
 backup_metrics_owner: "{{ admin_user }}"
 

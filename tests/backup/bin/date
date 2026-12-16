@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Ersatz für date: "date +%s" liefert FAKE_NOW, alles andere das echte date.
+if [[ "$*" == +%s && -n "${FAKE_NOW:-}" ]]; then
+  echo "$FAKE_NOW"
+else
+  exec /usr/bin/date "$@"
+fi

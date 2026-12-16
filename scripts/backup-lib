@@ -1,44 +1,33 @@
 # shellcheck shell=bash
-# Gemeinsame Einstellungen und Hilfsfunktionen für scripts/backup,
-# scripts/restore und scripts/restore-test. Wird per "source" eingebunden.
-#
-# Die Zugangsdaten für das restic-Repository legt Ansible (Rolle backup) in
-# /etc/restic/env ab: RESTIC_REPOSITORY, RESTIC_PASSWORD_FILE, RESTIC_CACHE_DIR
-# und BACKUP_MOUNT. Die Skripte laufen deshalb als root.
+# Gemeinsame Hilfsfunktionen für Backup, Restore und Restore-Test. Wird per
+# "source" eingebunden, danach lädt load_profile das Profil eines
+# restic-Repositorys. Die Skripte laufen als root.
 
-if [[ -z "${RESTIC_REPOSITORY:-}" && -r /etc/restic/env ]]; then
-  set -a
-  # shellcheck source=/dev/null
-  source /etc/restic/env
-  set +a
-fi
+BACKUP_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+RESTIC_ENV_DIR="${RESTIC_ENV_DIR:-/etc/restic}"
 
-# Docker-Volumes mit Zustand, der sich nicht aus Git und Ansible Vault neu
-# erzeugen lässt (Name im Backup -> Docker-Volume). Code, Konfiguration und
-# Secrets stellt Ansible wieder her und gehören nicht ins Backup.
-# shellcheck disable=SC2034  # wird in den einbindenden Skripten genutzt
-declare -A BACKUP_VOLUMES=(
-  [grafana]=monitoring_grafana-data
-  [prometheus]=monitoring_prometheus-data
-  [alertmanager]=monitoring_alertmanager-data
-)
-
-# Container, die diese Volumes beschreiben. Ein Restore hält alle an, weil er
-# ihre Daten ersetzt.
-# shellcheck disable=SC2034
-BACKUP_CONTAINERS=(grafana prometheus alertmanager)
-
-# Das Backup hält nur die an, deren Daten im laufenden Betrieb inkonsistent
-# wären (SQLite-DB, TSDB). Der Alertmanager läuft weiter: Er schreibt nflog
-# und silences atomar, und ein Neustart würde Alarme im Speicher und noch
-# nicht versendete Nachrichten verwerfen.
-# shellcheck disable=SC2034
-BACKUP_STOP_CONTAINERS=(grafana prometheus)
-
-# Alle Snapshots tragen diesen Hostnamen, damit "latest" eindeutig ist, auch
-# wenn der Pi nach einem Neuaufbau anders heißt.
-# shellcheck disable=SC2034
-BACKUP_HOST=raspberry-pi
+# load_profile <name>: Lädt das Profil eines Repositorys, eins pro Repository:
+#   - scripts/backup-profiles/<name> (im Repo): was gesichert wird, welche
+#     Container betroffen sind, Hostname der Snapshots, Metrikpräfixe.
+#   - $RESTIC_ENV_DIR/<name>.env (Ansible, Rolle backup): RESTIC_REPOSITORY,
+#     RESTIC_PASSWORD_FILE, RESTIC_CACHE_DIR und BACKUP_MOUNT.
+# Fehlt die env-Datei, bricht erst require_repo ab. So schreibt das Skript im
+# trap noch seine Metrik, und der Fehler löst einen Alarm aus.
+load_profile() {
+  local name="$1" env="$RESTIC_ENV_DIR/$1.env"
+  BACKUP_PROFILE="$name"
+  # shellcheck source=scripts/backup-profiles/monitoring
+  source "$BACKUP_LIB_DIR/backup-profiles/$name"
+  # Nie mit den Zugangsdaten eines anderen Repositorys weiterarbeiten, etwa aus
+  # der Umgebung des aufrufenden Skripts.
+  unset RESTIC_REPOSITORY RESTIC_PASSWORD_FILE RESTIC_CACHE_DIR BACKUP_MOUNT
+  if [[ -r "$env" ]]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "$env"
+    set +a
+  fi
+}
 
 METRICS_DIR="${METRICS_DIR:-/run/pi-metrics}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/homepage-backup}"
@@ -52,7 +41,7 @@ volume_path() { echo "/var/lib/docker/volumes/$1/_data"; }
 # Repository erreichbar? Bricht ab, wenn die externe Platte nicht eingehängt
 # ist – sonst würde restic still auf die SD-Karte schreiben.
 require_repo() {
-  [[ -n "${RESTIC_REPOSITORY:-}" ]] || die "RESTIC_REPOSITORY fehlt (/etc/restic/env, Rolle backup)"
+  [[ -n "${RESTIC_REPOSITORY:-}" ]] || die "RESTIC_REPOSITORY fehlt ($RESTIC_ENV_DIR/$BACKUP_PROFILE.env, Rolle backup)"
   [[ -n "${RESTIC_PASSWORD_FILE:-}" ]] || die "RESTIC_PASSWORD_FILE fehlt"
   if [[ -n "${BACKUP_MOUNT:-}" ]] && ! mountpoint -q "$BACKUP_MOUNT"; then
     die "$BACKUP_MOUNT ist nicht eingehängt"
@@ -60,13 +49,15 @@ require_repo() {
   restic cat config > /dev/null || die "restic-Repository $RESTIC_REPOSITORY nicht lesbar"
 }
 
-# Backup, Restore und Restore-Test laufen nie gleichzeitig. Ruft ein Skript ein
-# anderes auf (restore -> backup), hält es die Sperre schon.
+# Backup, Restore und Restore-Test desselben Profils laufen nie gleichzeitig.
+# Die Sperre gilt je Profil: Ein stundenlanger Lauf eines Repositorys hält die
+# anderen nicht auf. Ruft ein Skript ein anderes auf (restore -> backup), hält
+# es die Sperre schon.
 take_lock() {
-  [[ -n "${BACKUP_LOCK_HELD:-}" ]] && return 0
-  exec 9> /run/homepage-backup.lock
+  [[ "${BACKUP_LOCK_HELD:-}" == "$BACKUP_PROFILE" ]] && return 0
+  exec 9> "/run/homepage-backup-$BACKUP_PROFILE.lock"
   flock 9
-  export BACKUP_LOCK_HELD=1
+  export BACKUP_LOCK_HELD="$BACKUP_PROFILE"
 }
 
 # stop_containers <name>...: Merkt sich, welche davon laufen, und hält sie an.

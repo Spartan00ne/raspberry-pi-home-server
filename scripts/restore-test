@@ -22,6 +22,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LOG_TAG=restore-test
 # shellcheck source=scripts/backup-lib
 source "$SCRIPT_DIR/backup-lib"
+load_profile monitoring
 
 MAX_AGE=$(( 26 * 3600 ))
 START="$(date +%s)"
@@ -32,7 +33,7 @@ finish() {
   local rc=$?
   docker rm -f "${TEST_CONTAINERS[@]}" > /dev/null 2>&1 || true
   if [[ -n "$WORKDIR" ]]; then rm -rf "$WORKDIR"; fi
-  write_metrics restore-test homepage_restore_test "$(( rc == 0 ? 1 : 0 ))" "$(( $(date +%s) - START ))" || true
+  write_metrics "$RESTORE_TEST_METRICS_FILE" "$RESTORE_TEST_METRICS_PREFIX" "$(( rc == 0 ? 1 : 0 ))" "$(( $(date +%s) - START ))" || true
   if (( rc == 0 )); then
     log "Restore-Test erfolgreich."
   else

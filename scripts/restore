@@ -23,6 +23,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LOG_TAG=restore
 # shellcheck source=scripts/backup-lib
 source "$SCRIPT_DIR/backup-lib"
+load_profile monitoring
 
 usage() {
   echo "Aufruf: $0 <snapshot|latest> <verzeichnis>" >&2

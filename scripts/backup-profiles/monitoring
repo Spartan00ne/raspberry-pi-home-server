@@ -1,0 +1,38 @@
+# shellcheck shell=bash
+# Profil "monitoring": Zustand des Monitoring-Stacks im restic-Repository auf
+# der externen Platte. Genutzt von scripts/backup, restore und restore-test,
+# eingebunden über load_profile in scripts/backup-lib. Die Zugangsdaten stehen
+# in /etc/restic/monitoring.env (Ansible, Rolle backup).
+# shellcheck disable=SC2034  # wird in den einbindenden Skripten genutzt
+
+# Docker-Volumes mit Zustand, der sich nicht aus Git und Ansible Vault neu
+# erzeugen lässt (Name im Backup -> Docker-Volume). Code, Konfiguration und
+# Secrets stellt Ansible wieder her und gehören nicht ins Backup.
+# -g: load_profile bindet die Datei in einer Funktion ein.
+declare -gA BACKUP_VOLUMES=(
+  [grafana]=monitoring_grafana-data
+  [prometheus]=monitoring_prometheus-data
+  [alertmanager]=monitoring_alertmanager-data
+)
+
+# Container, die diese Volumes beschreiben. Ein Restore hält alle an, weil er
+# ihre Daten ersetzt.
+BACKUP_CONTAINERS=(grafana prometheus alertmanager)
+
+# Das Backup hält nur die an, deren Daten im laufenden Betrieb inkonsistent
+# wären (SQLite-DB, TSDB). Der Alertmanager läuft weiter: Er schreibt nflog
+# und silences atomar, und ein Neustart würde Alarme im Speicher und noch
+# nicht versendete Nachrichten verwerfen.
+BACKUP_STOP_CONTAINERS=(grafana prometheus)
+
+# Alle Snapshots tragen diesen Hostnamen, damit "latest" eindeutig ist, auch
+# wenn der Pi nach einem Neuaufbau anders heißt.
+BACKUP_HOST=raspberry-pi
+
+# Metriken für den node_exporter (Datei ohne .prom, Präfix). Die Namen stehen
+# auch in den Alarmen (monitoring/prometheus/rules/alerts.yml, Gruppe backup)
+# und die Dateien in tmpfiles.conf.j2 der Rolle backup.
+BACKUP_METRICS_FILE=backup
+BACKUP_METRICS_PREFIX=homepage_backup
+RESTORE_TEST_METRICS_FILE=restore-test
+RESTORE_TEST_METRICS_PREFIX=homepage_restore_test
