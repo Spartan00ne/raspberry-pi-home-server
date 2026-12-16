@@ -26,3 +26,12 @@
       ansible.builtin.command: restic init
       when: backup_repo_check.rc != 0
       changed_when: true
+
+    # command läuft im Check-Modus nicht; so zeigt --check das neue Repository.
+    # Bei einem neuen Profil fehlt dort auch die Passwortdatei, die Prüfung
+    # oben schlägt also fehl, und die Vorschau meldet das Anlegen.
+    - name: Vorschau Repository anlegen ({{ backup_profile.name }})
+      ansible.builtin.debug:
+        msg: "restic init {{ backup_profile.repository }}"
+      when: ansible_check_mode and backup_repo_check.rc != 0
+      changed_when: true

@@ -45,8 +45,8 @@ take_lock
 require_repo
 
 paths=()
-for name in "${!BACKUP_VOLUMES[@]}"; do
-  dir="$(volume_path "${BACKUP_VOLUMES[$name]}")"
+for name in "${!BACKUP_PATHS[@]}"; do
+  dir="${BACKUP_PATHS[$name]}"
   [[ -d "$dir" ]] || die "Volume fehlt: $dir"
   paths+=("$dir")
 done

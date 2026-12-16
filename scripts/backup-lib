@@ -4,10 +4,13 @@
 # restic-Repositorys. Die Skripte laufen als root.
 
 BACKUP_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Die Pfade /etc/restic/<name>.env und <name>.password stehen auch in der
+# Rolle backup (tasks/main.yml, tasks/init-repo.yml, templates/env.j2).
 RESTIC_ENV_DIR="${RESTIC_ENV_DIR:-/etc/restic}"
 
 # load_profile <name>: Lädt das Profil eines Repositorys, eins pro Repository:
-#   - scripts/backup-profiles/<name> (im Repo): was gesichert wird, welche
+#   - scripts/backup-profiles/<name> (im Repo): was gesichert wird
+#     (BACKUP_PATHS, Name im Backup -> Verzeichnis), welche
 #     Container betroffen sind, Hostname der Snapshots, Metrikpräfixe.
 #   - $RESTIC_ENV_DIR/<name>.env (Ansible, Rolle backup): RESTIC_REPOSITORY,
 #     RESTIC_PASSWORD_FILE, RESTIC_CACHE_DIR und BACKUP_MOUNT.
@@ -35,8 +38,6 @@ LOG_TAG="${LOG_TAG:-backup}"
 
 log() { echo "[$LOG_TAG] $*"; }
 die() { echo "[$LOG_TAG] FEHLER: $*" >&2; exit 1; }
-
-volume_path() { echo "/var/lib/docker/volumes/$1/_data"; }
 
 # Repository erreichbar? Bricht ab, wenn die externe Platte nicht eingehängt
 # ist – sonst würde restic still auf die SD-Karte schreiben.

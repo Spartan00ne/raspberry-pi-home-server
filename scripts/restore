@@ -53,13 +53,13 @@ print(s["id"], int(t.timestamp()))
   read -r id time <<< "$info"
 
   mkdir -p "$target"
-  for name in "${!BACKUP_VOLUMES[@]}"; do
+  for name in "${!BACKUP_PATHS[@]}"; do
     log "Spiele $name aus Snapshot ${id:0:8} zurück"
-    # Den Ordner über _data zurückspielen, nicht _data selbst: restic setzt
-    # Besitzer und Rechte nur für Einträge unterhalb des Zielordners. So
-    # behält _data seine (z. B. Grafana: uid 472), sonst wäre es root:root.
-    restic restore "$id:$(dirname "$(volume_path "${BACKUP_VOLUMES[$name]}")")" --target "$target/.$name"
-    mv "$target/.$name/_data" "$target/$name"
+    # Den Ordner darüber zurückspielen, nicht das Verzeichnis selbst: restic
+    # setzt Besitzer und Rechte nur für Einträge unterhalb des Zielordners. So
+    # behält z. B. _data seine (Grafana: uid 472), sonst wäre es root:root.
+    restic restore "$id:$(dirname "${BACKUP_PATHS[$name]}")" --target "$target/.$name"
+    mv "$target/.$name/$(basename "${BACKUP_PATHS[$name]}")" "$target/$name"
     rmdir "$target/.$name"
   done
   echo "$id $time" > "$target/.snapshot"
@@ -74,8 +74,8 @@ cleanup_live() {
 # restore_live <snapshot> <force 0|1>
 restore_live() {
   local snapshot="$1" force="$2" name dir nonempty=()
-  for name in "${!BACKUP_VOLUMES[@]}"; do
-    dir="$(volume_path "${BACKUP_VOLUMES[$name]}")"
+  for name in "${!BACKUP_PATHS[@]}"; do
+    dir="${BACKUP_PATHS[$name]}"
     [[ -d "$dir" ]] || die "Volume fehlt: $dir. Erst den Monitoring-Stack einmal starten (cd monitoring && docker compose up -d)."
     if [[ -n "$(ls -A "$dir")" ]]; then nonempty+=("$name"); fi
   done
@@ -95,9 +95,9 @@ restore_live() {
   fi
 
   stop_containers "${BACKUP_CONTAINERS[@]}"
-  for name in "${!BACKUP_VOLUMES[@]}"; do
-    log "Ersetze Volume ${BACKUP_VOLUMES[$name]}"
-    rsync -a --delete --numeric-ids "$WORKDIR/data/$name/" "$(volume_path "${BACKUP_VOLUMES[$name]}")/"
+  for name in "${!BACKUP_PATHS[@]}"; do
+    log "Ersetze Volume ${BACKUP_PATHS[$name]}"
+    rsync -a --delete --numeric-ids "$WORKDIR/data/$name/" "${BACKUP_PATHS[$name]}/"
   done
   start_containers
   log "Wiederhergestellt aus Snapshot $(cut -c1-8 "$WORKDIR/data/.snapshot")."

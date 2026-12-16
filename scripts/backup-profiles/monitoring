@@ -5,17 +5,18 @@
 # in /etc/restic/monitoring.env (Ansible, Rolle backup).
 # shellcheck disable=SC2034  # wird in den einbindenden Skripten genutzt
 
-# Docker-Volumes mit Zustand, der sich nicht aus Git und Ansible Vault neu
-# erzeugen lässt (Name im Backup -> Docker-Volume). Code, Konfiguration und
-# Secrets stellt Ansible wieder her und gehören nicht ins Backup.
+# Zu sichernde Verzeichnisse (Name im Backup -> Pfad): die Docker-Volumes mit
+# Zustand, der sich nicht aus Git und Ansible Vault neu erzeugen lässt. Code,
+# Konfiguration und Secrets stellt Ansible wieder her und gehören nicht ins
+# Backup. Die Volumes legt monitoring/docker-compose.yml an.
 # -g: load_profile bindet die Datei in einer Funktion ein.
-declare -gA BACKUP_VOLUMES=(
-  [grafana]=monitoring_grafana-data
-  [prometheus]=monitoring_prometheus-data
-  [alertmanager]=monitoring_alertmanager-data
+declare -gA BACKUP_PATHS=(
+  [grafana]=/var/lib/docker/volumes/monitoring_grafana-data/_data
+  [prometheus]=/var/lib/docker/volumes/monitoring_prometheus-data/_data
+  [alertmanager]=/var/lib/docker/volumes/monitoring_alertmanager-data/_data
 )
 
-# Container, die diese Volumes beschreiben. Ein Restore hält alle an, weil er
+# Container, die diese Verzeichnisse beschreiben. Ein Restore hält alle an, weil er
 # ihre Daten ersetzt.
 BACKUP_CONTAINERS=(grafana prometheus alertmanager)
 

@@ -107,7 +107,7 @@ expect_output() {
   fi
 }
 
-# Das Profil liefert Volumes und Zugangsdaten an die einbindenden Skripte.
+# Das Profil liefert Pfade (wie bisher die Docker-Volumes) und Zugangsdaten an die einbindenden Skripte.
 reset
 printf '%s\n' RESTIC_REPOSITORY=/mnt/data/restic-monitoring \
   RESTIC_PASSWORD_FILE=/etc/restic/monitoring.password \
@@ -115,13 +115,16 @@ printf '%s\n' RESTIC_REPOSITORY=/mnt/data/restic-monitoring \
 show_profile() {
   load_profile monitoring
   echo "$RESTIC_REPOSITORY $RESTIC_PASSWORD_FILE $BACKUP_MOUNT $BACKUP_HOST"
-  echo "${BACKUP_VOLUMES[grafana]} ${BACKUP_VOLUMES[prometheus]} ${BACKUP_VOLUMES[alertmanager]}"
+  local name
+  for name in grafana prometheus alertmanager; do echo "$name ${BACKUP_PATHS[$name]}"; done
   echo "${BACKUP_STOP_CONTAINERS[*]} / ${BACKUP_CONTAINERS[*]}"
   bash -c 'echo "exportiert: $RESTIC_REPOSITORY"'
 }
 expect_output "monitoring: Profil und Zugangsdaten" \
 '/mnt/data/restic-monitoring /etc/restic/monitoring.password /mnt/data raspberry-pi
-monitoring_grafana-data monitoring_prometheus-data monitoring_alertmanager-data
+grafana /var/lib/docker/volumes/monitoring_grafana-data/_data
+prometheus /var/lib/docker/volumes/monitoring_prometheus-data/_data
+alertmanager /var/lib/docker/volumes/monitoring_alertmanager-data/_data
 grafana prometheus / grafana prometheus alertmanager
 exportiert: /mnt/data/restic-monitoring' show_profile
 

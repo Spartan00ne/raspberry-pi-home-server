@@ -252,6 +252,8 @@ groups:
           summary: "Automatisches Deployment läuft nicht"
           description: "homepage-deploy.timer hat seit über 15 Minuten nicht geprüft. Prüfen mit: systemctl status homepage-deploy.timer"
 
+  # Metrikpräfixe homepage_backup und homepage_restore_test aus dem Profil
+  # monitoring (scripts/backup-profiles/monitoring, *_METRICS_PREFIX).
   - name: backup
     rules:
       - alert: BackupFehlgeschlagen
