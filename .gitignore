@@ -9,6 +9,9 @@ __pycache__/
 # Monitoring: Secrets (Telegram, Grafana-Passwort)
 monitoring/secrets/
 
+# Cloud-Speicher: Secrets (Cloudflare-Token, Passwörter), von Ansible geschrieben
+cloud/secrets/
+
 # Wird von homepage-status.timer laufend neu geschrieben
 runtime/status.json
 .ruff_cache/

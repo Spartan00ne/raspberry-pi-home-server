@@ -18,6 +18,7 @@ einzelnen Härtungen bewirken und warum, steht in [`server-setup.md`](server-set
 | `boot` | `cgroup_enable=memory` in der Kernel-Kommandozeile (RAM-Werte pro Container) |
 | `docker` | Docker aus dem offiziellen Repository, GPG-Schlüssel per SHA-256 gepinnt |
 | `app` | Deploy-Key, Repo-Klon, Secrets, `.env`, systemd-Units und Timer, Erststart |
+| `cloud` | Cloud-Speicher: Verzeichnisse auf der Platte, Secrets, `cloud/.env`, `cloud-speicher.service`, Benutzer ([`cloud-speicher.md`](cloud-speicher.md)) |
 | `backup` | restic, Repository-Zugang, Timer für Backup und Restore-Test ([`backup.md`](backup.md)) |
 | `smart` | smartmontools, Timer für SMART-Werte und wöchentlichen Selbsttest der Platte ([`backup.md`](backup.md#smart)) |
 
@@ -73,7 +74,9 @@ Paketquellen auch ohne Commit ändern:
    echte Einhängen der Platte (Tag `mount`) und die Anmeldung bei Tailscale
    (Tag `tailnet-login`). Der fstab-Eintrag wird geprüft, Tailscale wird
    installiert und gestartet. Die SMART-Timer werden nur aktiviert, nicht
-   gestartet (`smart_start_timers`), weil es keine Platte gibt.
+   gestartet (`smart_start_timers`), weil es keine Platte gibt. Der
+   Cloud-Stack wird nur eingerichtet, nicht gestartet (`cloud_start_services`),
+   weil Platte und Tailnet fehlen.
 4. **Ein zweiter Lauf muss `changed=0` melden.** Damit ist bewiesen, dass das
    Playbook idempotent ist.
 

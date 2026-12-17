@@ -1,0 +1,33 @@
+# TLS-Proxy des Cloud-Speichers (ADR 0004, docs/cloud-speicher.md).
+#
+# Lauscht nur auf der Tailscale-IP des Pi: Die Bindung steht in
+# cloud/docker-compose.yml (Port 443 auf CLOUD_BIND_IP). Hier ist kein
+# zweiter Schutz, also nie Ports an alle Interfaces binden.
+{
+	# Port 80 ist nicht veröffentlicht, eine Umleitung von HTTP wäre nutzlos.
+	auto_https disable_redirects
+
+	# Nur TCP: veröffentlicht ist nur 443/tcp, kein HTTP/3 über UDP.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Der Name steht auch in cloud/docker-compose.yml (NEXTCLOUD_TRUSTED_DOMAINS,
+# OVERWRITECLIURL), in monitoring/prometheus/prometheus.yml (Job cloud) und
+# in ansible/roles/cloud/defaults/main.yml (cloud_domain).
+cloud.koffler-online.de {
+	# Zertifikat von Let's Encrypt per DNS-Challenge. Das Token darf nur DNS
+	# der Zone koffler-online.de bearbeiten (Vault, vault_cloudflare_api_token).
+	# Die Propagation prüft Caddy direkt bei Cloudflare statt über den Router.
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+
+	header Strict-Transport-Security "max-age=15552000"
+
+	# Kein Limit für die Größe der Anfrage und keine Zeitgrenze beim Lesen:
+	# Beides ist bei Caddy der Standard, große Uploads gehen also durch.
+	reverse_proxy nextcloud:80
+}

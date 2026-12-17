@@ -25,5 +25,17 @@ app_secrets:
   telegram_chat_id: "{{ vault_telegram_chat_id }}"
   grafana_admin_password: "{{ vault_grafana_admin_password }}"
 
+# Cloud-Speicher (Rolle cloud, docs/cloud-speicher.md). Die Tailscale-IP
+# steht auch im DNS-Eintrag cloud.koffler-online.de bei Cloudflare.
+cloud_bind_ip: 100.78.28.46
+cloud_secrets:
+  cloudflare_api_token: "{{ vault_cloudflare_api_token }}"
+  postgres_password: "{{ vault_nextcloud_db_password }}"
+  nextcloud_admin_password: "{{ vault_nextcloud_admin_password }}"
+cloud_users:
+  - name: simeon
+    display_name: Simeon
+    password: "{{ vault_nextcloud_user_password }}"
+
 # Passwort des restic-Repositorys auf der externen Platte (Rolle backup)
 backup_password: "{{ vault_restic_password }}"

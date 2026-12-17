@@ -193,6 +193,10 @@ groups:
           or absent(container_last_seen{name="grafana"})
           or absent(container_last_seen{name="node-exporter"})
           or absent(container_last_seen{name="blackbox-exporter"})
+          or absent(container_last_seen{name="caddy"})
+          or absent(container_last_seen{name="nextcloud"})
+          or absent(container_last_seen{name="nextcloud-db"})
+          or absent(container_last_seen{name="nextcloud-redis"})
         for: 2m
         labels: {severity: critical}
         annotations:
@@ -209,10 +213,12 @@ groups:
           summary: "Prometheus erreicht {{ $labels.job }} nicht"
           description: "Ziel {{ $labels.instance }} antwortet nicht."
 
+  # Homepage über das Internet (Job blackbox in prometheus.yml). Der
+  # Cloud-Speicher hat eigene Regeln (Gruppe cloud).
   - name: website
     rules:
       - alert: WebsiteOffline
-        expr: probe_success == 0
+        expr: probe_success{job="blackbox"} == 0
         for: 3m
         labels: {severity: critical}
         annotations:
@@ -220,7 +226,7 @@ groups:
           description: "Die Prüfung über das Internet schlägt seit 3 Minuten fehl. Tunnel und nginx prüfen."
 
       - alert: WebsiteLangsam
-        expr: probe_duration_seconds > 3
+        expr: probe_duration_seconds{job="blackbox"} > 3
         for: 10m
         labels: {severity: warning}
         annotations:
@@ -228,12 +234,33 @@ groups:
           description: "Die Antwortzeit liegt seit 10 Minuten über 3 Sekunden."
 
       - alert: ZertifikatLaeuftAb
-        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox"} - time()) / 86400 < 14
         for: 1h
         labels: {severity: warning}
         annotations:
           summary: "TLS-Zertifikat für {{ $labels.instance }} läuft in {{ $value | printf \"%.0f\" }} Tagen ab"
           description: "Cloudflare verlängert normalerweise automatisch. Bitte im Cloudflare-Dashboard prüfen."
+
+  # Cloud-Speicher über Tailscale, DNS, Caddy und Nextcloud (Job cloud in
+  # prometheus.yml, Modul nextcloud_status in blackbox.yml: installiert, nicht
+  # im Wartungsmodus). Containerausfälle meldet ContainerAusgefallen.
+  - name: cloud
+    rules:
+      - alert: CloudSpeicherNichtBereit
+        expr: probe_success{job="cloud"} == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Cloud-Speicher seit 10 Minuten nicht bereit"
+          description: "{{ $labels.instance }} antwortet nicht, nicht über HTTPS oder meldet nicht installiert bzw. Wartungsmodus. Prüfen: systemctl status cloud-speicher und sudo ~/homepage/scripts/cloud-stack compose ps (docs/cloud-speicher.md)"
+
+      - alert: CloudZertifikatLaeuftAb
+        expr: (probe_ssl_earliest_cert_expiry{job="cloud"} - time()) / 86400 < 14
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "TLS-Zertifikat des Cloud-Speichers läuft in {{ $value | printf \"%.0f\" }} Tagen ab"
+          description: "Caddy verlängert per DNS-Challenge bei Cloudflare normalerweise 30 Tage vorher. Logs: sudo ~/homepage/scripts/cloud-stack compose logs caddy (Token abgelaufen? docs/cloud-speicher.md)"
 
   - name: deployment
     rules:

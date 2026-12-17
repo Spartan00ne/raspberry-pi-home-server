@@ -58,6 +58,10 @@ tests:
       - {series: 'container_last_seen{job="cadvisor", name="grafana"}', values: '1x5'}
       - {series: 'container_last_seen{job="cadvisor", name="node-exporter"}', values: '1x5'}
       - {series: 'container_last_seen{job="cadvisor", name="blackbox-exporter"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="caddy"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud-db"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud-redis"}', values: '1x5'}
     alert_rule_test:
       - eval_time: 3m
         alertname: ContainerAusgefallen
@@ -503,4 +507,72 @@ tests:
     alert_rule_test:
       - eval_time: 80m
         alertname: PlatteSelbsttestVeraltet
+        exp_alerts: []
+
+  # Cloud-Speicher: Statusseite fällt nach 2 Minuten aus, Alarm 10 Minuten
+  # später. WebsiteOffline gilt nur für die Homepage (Job blackbox).
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{instance="https://cloud.koffler-online.de/status.php", job="cloud"}'
+        values: '1 1 0x14'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: CloudSpeicherNichtBereit
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: CloudSpeicherNichtBereit
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: https://cloud.koffler-online.de/status.php
+              job: cloud
+            exp_annotations:
+              summary: "Cloud-Speicher seit 10 Minuten nicht bereit"
+              description: "https://cloud.koffler-online.de/status.php antwortet nicht, nicht über HTTPS oder meldet nicht installiert bzw. Wartungsmodus. Prüfen: systemctl status cloud-speicher und sudo ~/homepage/scripts/cloud-stack compose ps (docs/cloud-speicher.md)"
+      - eval_time: 13m
+        alertname: WebsiteOffline
+        exp_alerts: []
+
+  # Cloud-Speicher bereit: kein Alarm.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{instance="https://cloud.koffler-online.de/status.php", job="cloud"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CloudSpeicherNichtBereit
+        exp_alerts: []
+
+  # Zertifikat des Cloud-Speichers: 13 Tage Restlaufzeit, Alarm nach 1 Stunde.
+  # ZertifikatLaeuftAb gilt nur für die Homepage (Job blackbox).
+  - interval: 5m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{instance="https://cloud.koffler-online.de/status.php", job="cloud"}'
+        values: '1123200x30'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: CloudZertifikatLaeuftAb
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: CloudZertifikatLaeuftAb
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: https://cloud.koffler-online.de/status.php
+              job: cloud
+            exp_annotations:
+              summary: "TLS-Zertifikat des Cloud-Speichers läuft in 13 Tagen ab"
+              description: "Caddy verlängert per DNS-Challenge bei Cloudflare normalerweise 30 Tage vorher. Logs: sudo ~/homepage/scripts/cloud-stack compose logs caddy (Token abgelaufen? docs/cloud-speicher.md)"
+      - eval_time: 70m
+        alertname: ZertifikatLaeuftAb
+        exp_alerts: []
+
+  # Knapp über 14 Tagen (14 Tage und 3 Stunden zu Beginn): kein Alarm.
+  - interval: 5m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{instance="https://cloud.koffler-online.de/status.php", job="cloud"}'
+        values: '1220400x30'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: CloudZertifikatLaeuftAb
         exp_alerts: []

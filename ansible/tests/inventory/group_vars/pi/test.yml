@@ -9,6 +9,10 @@ vault_telegram_chat_id: "1"
 vault_grafana_admin_password: ci-dummy-password
 vault_restic_password: ci-dummy-restic-password
 vault_tailscale_auth_key: ci-dummy-tailscale-auth-key
+vault_cloudflare_api_token: ci-dummy-cloudflare-token
+vault_nextcloud_db_password: ci-dummy-db-password
+vault_nextcloud_admin_password: ci-dummy-admin-password
+vault_nextcloud_user_password: ci-dummy-user-password
 
 # Öffentlicher HTTPS-Klon statt Deploy-Key
 app_repo_url: https://github.com/Spartan00ne/raspberry-pi-home-server.git
@@ -18,6 +22,9 @@ app_start_services: false
 
 # Keine externe Platte: kein restic-Repository anlegen
 backup_init_repo: false
+
+# Keine Platte und kein Tailnet: Cloud-Stack nicht starten, keine Benutzer
+cloud_start_services: false
 
 # Keine externe Platte: SMART-Timer nur aktivieren, nicht starten
 smart_start_timers: false

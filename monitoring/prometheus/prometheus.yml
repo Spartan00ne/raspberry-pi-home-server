@@ -51,3 +51,21 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox-exporter:9115
+
+  # Cloud-Speicher: Statusseite von Nextcloud über Tailscale, DNS und Caddy
+  # (docs/cloud-speicher.md). Der Name steht auch in cloud/caddy/Caddyfile.
+  # Der Job-Name steht in den Regeln (Gruppen cloud und website in alerts.yml).
+  - job_name: cloud
+    metrics_path: /probe
+    params:
+      module: [nextcloud_status]
+    static_configs:
+      - targets:
+          - https://cloud.koffler-online.de/status.php
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

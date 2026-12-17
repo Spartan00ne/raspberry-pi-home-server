@@ -81,7 +81,7 @@ formatiert und unter `/mnt/data` eingehängt. Sie hat zwei Bereiche:
 
 | Bereich | Inhalt | Rechte |
 |---|---|---|
-| `/mnt/data/cloud` | Daten des Cloud-Speichers (ab Phase 3, #20) | root, 0750 |
+| `/mnt/data/cloud` | Daten des Cloud-Speichers ([cloud-speicher.md](cloud-speicher.md)) | root, 0750 |
 | `/mnt/data/restic-monitoring` | restic-Repository des Monitorings | root, 0700 |
 
 Die Rolle `storage` ([`ansible/roles/storage`](../ansible/roles/storage))

@@ -1,0 +1,48 @@
+# Cloud-Speicher: Compose-Stack in cloud/ (docs/cloud-speicher.md, ADR 0002, 0004).
+
+cloud_dir: "{{ app_dir }}/cloud"
+
+# Der Name steht auch in cloud/caddy/Caddyfile (dort die übrigen Fundorte).
+cloud_domain: cloud.koffler-online.de
+
+# Tailscale-IP des Pi (Pflicht, aus der Inventory). Caddy bindet Port 443 nur
+# an sie, und der öffentliche DNS-Eintrag cloud_domain zeigt auf sie. Die
+# Rolle prüft, ob sie zu "tailscale ip -4" passt.
+# cloud_bind_ip: ...
+
+# Mountpunkt der Platte (storage_mount in roles/storage) und Bereich des
+# Cloud-Speichers darauf.
+cloud_mount: /mnt/data
+cloud_data: "{{ cloud_mount }}/cloud"
+
+# Verzeichnisse unter cloud_data. Die Pfade stehen auch in
+# cloud/docker-compose.yml. Besitzer sind die Benutzer in den Containern:
+# www-data (33) im Nextcloud-Image, postgres (70) im Alpine-Image von
+# PostgreSQL, root bei Caddy. 0770 ist der Modus, den Nextcloud für das
+# Datenverzeichnis selbst setzen würde.
+cloud_areas:
+  - {name: nextcloud, owner: "33", group: "33", mode: "0750"}  # Code, config.php, Apps
+  - {name: data, owner: "33", group: "33", mode: "0770"}       # Dateien der Benutzer
+  - {name: postgres, owner: "70", group: "70", mode: "0700"}   # Datenbank
+  - {name: caddy, owner: "0", group: "0", mode: "0700"}        # Zertifikate
+
+# Docker-Secrets in cloud/secrets (Pflicht, aus dem Vault): Dateiname -> Inhalt.
+# Die Namen stehen unter "secrets" in cloud/docker-compose.yml.
+# cloud_secrets: {cloudflare_api_token: ..., postgres_password: ..., nextcloud_admin_password: ...}
+
+# Benutzer des Cloud-Speichers (Pflicht, aus der Inventory). Der Admin legt die
+# Erstinstallation an (NEXTCLOUD_ADMIN_USER in cloud/docker-compose.yml). Ein
+# Benutzer wird nur angelegt, wenn es ihn noch nicht gibt. Ein geändertes
+# Passwort im Vault ändert ein vorhandenes Passwort nicht.
+# cloud_users: [{name: ..., display_name: ..., password: ...}]
+
+# systemd-Units aus dem Repo (Pfade relativ zur Repo-Wurzel)
+cloud_systemd_units:
+  - deploy/systemd/cloud-speicher.service
+
+# false in der CI: Unit nur aktivieren, nichts anlegen oder starten (keine
+# Platte, kein Tailnet).
+cloud_start_services: true
+
+# So lange wartet die Rolle nach dem Start auf die Erstinstallation von Nextcloud.
+cloud_install_timeout_minutes: 15
