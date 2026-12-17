@@ -9,6 +9,53 @@
 - name: Raspberry-Pi-Homeserver einrichten
   hosts: pi
   become: true
+
+  # Rollen und Skripte kommen auf zwei Wegen auf den Pi (docs/ci-cd.md#deploy-timer-und-ansible-wer-was-ausrollt).
+  # Ein echter Lauf wartet deshalb, bis der Deploy-Timer den Stand des Controllers
+  # ausgerollt hat: Sonst liest ein altes Skript, was die neue Rolle schon
+  # umbenannt hat. Bewusst übergehen (neuer Pi, Test vom Branch):
+  #   ansible-playbook site.yml -e check_deployed=false
+  pre_tasks:
+    - name: Deploy abwarten
+      when: not ansible_check_mode and check_deployed | default(true) | bool
+      tags: [always]
+      block:
+        - name: Prüfen, ob der Pi schon einen Checkout hat
+          ansible.builtin.stat:
+            path: "{{ app_dir }}/.git"
+          register: deploy_repo_stat
+
+        - name: Commit des Controllers lesen
+          ansible.builtin.command: git rev-parse HEAD
+          args:
+            chdir: "{{ playbook_dir }}"
+          delegate_to: localhost
+          become: false
+          run_once: true
+          register: deploy_controller_head
+          changed_when: false
+          when: deploy_repo_stat.stat.exists
+
+        - name: Checkout auf dem Pi muss den Commit des Controllers enthalten  # noqa: command-instead-of-module
+          ansible.builtin.command: >-
+            git -C {{ app_dir }} merge-base --is-ancestor
+            {{ deploy_controller_head.stdout }} HEAD
+          become: true
+          become_user: "{{ app_user }}"
+          register: deploy_ancestor
+          changed_when: false
+          failed_when: false
+          when: deploy_repo_stat.stat.exists
+
+        - name: Deploy noch nicht durch
+          ansible.builtin.fail:
+            msg: >-
+              Der Pi hat {{ deploy_controller_head.stdout[:7] }} noch nicht
+              ausgerollt. Warten, bis der Deploy-Timer durch ist
+              (git -C {{ app_dir }} rev-parse --short HEAD auf dem Pi),
+              dann erneut starten. Bewusst übergehen: -e check_deployed=false
+          when: deploy_repo_stat.stat.exists and deploy_ancestor.rc != 0
+
   roles:
     - role: base
       tags: [base]

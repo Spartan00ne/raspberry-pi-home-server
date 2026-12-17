@@ -101,13 +101,24 @@ Ein Merge auf `main` kommt auf zwei Wegen auf den Pi, zu verschiedenen Zeiten:
 | Deploy-Timer | Checkout, Container, nginx, Alarmregeln, Dashboards, Skripte in `scripts/` | wenige Minuten nach grüner CI |
 | Ansible ([ansible.md](ansible.md)) | Pakete, `/etc`, systemd-Units und Timer, Secrets | erst beim nächsten Lauf vom Controller |
 
-Bringt ein PR beides, etwa eine neue Rolle mit Units und dazu Alarmregeln,
-liegen die Regeln schon auf dem Pi, bevor Ansible gelaufen ist. Ein Alarm mit
-`absent()` auf eine Metrik der neuen Units schlägt in dieser Lücke an. Deshalb:
+Bringt ein PR beides, sieht jede Seite eine Weile den alten Stand der anderen.
+Das fällt in beide Richtungen aus:
 
-- Ansible mit dem Tag der Rolle direkt nach dem Merge laufen lassen, bevor das
-  `for` des Alarms abläuft.
-- Im PR schreiben, dass nach dem Merge ein Ansible-Lauf nötig ist und welcher.
+- Der Deploy ist zuerst da: Eine neue Alarmregel mit `absent()` auf eine Metrik
+  neuer Units schlägt an, solange Ansible die Units noch nicht installiert hat.
+- Ansible ist zuerst da: Die Rolle benennt Dateien um, die das alte Skript noch
+  liest (so bei #25 mit `/etc/restic/env`). Ein Lauf des Skripts scheitert.
+
+Deshalb:
+
+- Nach dem Merge warten, bis der Deploy durch ist, dann sofort Ansible mit dem
+  Tag der Rolle. Ob der Deploy durch ist, zeigt
+  `ssh raspberrypi git -C ~/homepage rev-parse --short HEAD`.
+- `site.yml` erzwingt diese Reihenfolge: Ein echter Lauf bricht ab, solange der
+  Checkout auf dem Pi den Commit des Controllers nicht enthält. Bewusst
+  übergehen (neuer Pi, Test vom Branch) mit `-e check_deployed=false`.
+- Im PR unter „Merge Danger“ schreiben, welcher Ansible-Lauf nötig ist und was
+  in der Lücke ausfällt.
 
 Skripte in `scripts/`, die eine Unit startet, kommen dagegen mit dem
 Deploy-Timer: Eine Änderung nur am Skript braucht kein Ansible.
