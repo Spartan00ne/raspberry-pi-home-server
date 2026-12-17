@@ -21,3 +21,6 @@ backup_init_repo: false
 
 # Keine externe Platte: SMART-Timer nur aktivieren, nicht starten
 smart_start_timers: false
+
+# Kein Deploy-Timer im Container, der Klon kennt den PR-Commit nicht
+check_deployed: false

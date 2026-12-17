@@ -112,6 +112,10 @@ ansible-playbook restore.yml -e force=true   # Zustand aus dem Backup zurückspi
 ansible-vault edit inventory/group_vars/pi/vault.yml   # Secrets ändern
 ```
 
+Ein echter Lauf von `site.yml` bricht ab, solange der Deploy-Timer den Commit
+des Controllers noch nicht ausgerollt hat. Warum und wie man das übergeht:
+[ci-cd.md](ci-cd.md#deploy-timer-und-ansible-wer-was-ausrollt).
+
 Auf einem Pi, dem ein APT-Repository noch fehlt (Neuaufbau oder neue Rolle
 wie `docker` oder `tailscale`), bricht `--check` bei der Paketinstallation ab:
 „No package matching … is available“. Das ist erwartet. Im Check-Modus wird
