@@ -40,7 +40,7 @@
 
     # Ändert sich die IP (neuer Pi im Tailnet), müssen cloud_bind_ip und der
     # DNS-Eintrag bei Cloudflare nachziehen (docs/cloud-speicher.md#einrichten).
-    - name: Cloud_bind_ip muss die Tailscale-IP sein
+    - name: Tailscale-IP muss cloud_bind_ip sein
       ansible.builtin.assert:
         that: cloud_tailscale_ip.stdout | trim == cloud_bind_ip
         fail_msg: >-

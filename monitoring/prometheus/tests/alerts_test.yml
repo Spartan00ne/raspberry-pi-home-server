@@ -71,6 +71,32 @@ tests:
               summary: "Container dashboard-api läuft nicht"
               description: "Prüfen mit: docker ps -a und docker logs dashboard-api"
 
+  # Container des Cloud-Speichers: caddy fehlt, alle anderen laufen.
+  - interval: 1m
+    input_series:
+      - {series: 'container_last_seen{job="cadvisor", name="nginx-homepage"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="cloudflared"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="dashboard-api"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="prometheus"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="alertmanager"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="grafana"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="node-exporter"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="blackbox-exporter"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud-db"}', values: '1x5'}
+      - {series: 'container_last_seen{job="cadvisor", name="nextcloud-redis"}', values: '1x5'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ContainerAusgefallen
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ContainerAusgefallen
+        exp_alerts:
+          - exp_labels: {severity: critical, name: caddy}
+            exp_annotations:
+              summary: "Container caddy läuft nicht"
+              description: "Prüfen mit: docker ps -a und docker logs caddy"
+
   # Deployment: ein fehlgeschlagener Lauf alarmiert sofort.
   - interval: 1m
     input_series:

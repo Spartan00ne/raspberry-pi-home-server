@@ -90,6 +90,10 @@ würde mit „cannot assign requested address“ aufgeben. Deshalb startet den
 Stack die Unit (nach `docker.service` und `tailscaled.service`), und
 `scripts/cloud-stack up` wartet bis zu 2 Minuten auf die IP.
 
+Nach einem Stromausfall (ohne geordnetes Herunterfahren) versucht Docker
+die Container beim Booten selbst zu starten. Caddy scheitert dann mit „cannot
+assign requested address“ im Log, bis die Unit ihn startet. Das ist erwartet.
+
 Beim Herunterfahren hält die Unit die Container an. Docker startet sie dann
 beim Booten nicht selbst, das macht wieder die Unit.
 
@@ -144,6 +148,12 @@ des Admins. Ändern von Hand, dann im Vault nachziehen:
 ```bash
 sudo docker exec -it -u www-data nextcloud php occ user:resetpassword simeon
 ```
+
+Das gilt auch für das Datenbank-Passwort: PostgreSQL liest
+`vault_nextcloud_db_password` nur beim Anlegen der Datenbank, Nextcloud nur
+bei der Erstinstallation. Ein neuer Wert im Vault sperrt Nextcloud nach dem
+Neustart aus. Ändern nur zusammen in PostgreSQL (`ALTER USER`) und in
+`config.php` (`dbpassword`).
 
 Weitere Benutzer: Eintrag in `cloud_users` und Passwort im Vault, dann
 `ansible-playbook site.yml --tags cloud`. Zugang per Tailscale Node Sharing

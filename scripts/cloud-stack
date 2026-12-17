@@ -4,7 +4,6 @@
 #   cloud-stack up              Stack starten bzw. auf den Stand im Checkout bringen
 #   cloud-stack stop            Container anhalten
 #   cloud-stack compose ARGS    beliebiger docker-compose-Befehl, z. B. "compose ps"
-#   cloud-stack image [COMMIT]  Caddy-Image zum Commit ausgeben (Standard: HEAD)
 #
 # Aufgerufen von cloud-speicher.service (up, stop, reload = up) und
 # scripts/deploy (über systemctl reload). Läuft als root, von Hand mit sudo.
@@ -18,11 +17,11 @@ set -euo pipefail
 REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 STACK_DIR="$REPO_DIR/cloud"
 # Mountpunkt der Platte (storage_mount in ansible/roles/storage, Pfade in cloud/docker-compose.yml)
-MOUNT="${CLOUD_MOUNT:-/mnt/data}"
+MOUNT=/mnt/data
 # Image aus der CI (Job "Caddy-Image bauen" in .github/workflows/ci.yml, gleicher Tag)
 CADDY_REPO=ghcr.io/spartan00ne/raspberry-pi-home-server/caddy
 # So lange wartet "up" auf die Tailscale-IP (beim Booten kommt sie nach Docker).
-IP_WAIT_SECONDS="${IP_WAIT_SECONDS:-120}"
+IP_WAIT_SECONDS=120
 
 log() { echo "[cloud-stack] $*"; }
 die() { echo "[cloud-stack] FEHLER: $*" >&2; exit 1; }
@@ -32,8 +31,8 @@ die() { echo "[cloud-stack] FEHLER: $*" >&2; exit 1; }
 caddy_image() {
   local tree
   # safe.directory: Das Skript läuft als root, der Checkout gehört dem Admin.
-  tree="$(git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" rev-parse "${1:-HEAD}:cloud/caddy-image")" ||
-    die "cloud/caddy-image fehlt in ${1:-HEAD}"
+  tree="$(git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" rev-parse HEAD:cloud/caddy-image)" ||
+    die "cloud/caddy-image fehlt im Checkout"
   echo "$CADDY_REPO:tree-$tree"
 }
 
@@ -75,11 +74,8 @@ main() {
       shift
       compose "$@"
       ;;
-    image)
-      caddy_image "${2:-HEAD}"
-      ;;
     *)
-      sed -n '2,7s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+      sed -n '2,6s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
       exit 2
       ;;
   esac

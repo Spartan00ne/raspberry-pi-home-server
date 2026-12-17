@@ -181,6 +181,8 @@ groups:
           summary: "Seit über 8 Tagen kein SMART-Selbsttest der Platte"
           description: "smart-selftest.timer startet wöchentlich einen langen Selbsttest. Prüfen mit: systemctl list-timers smart-selftest.timer und journalctl -u smart-selftest"
 
+  # Die Namen stehen in den Compose-Dateien (container_name), die des
+  # Cloud-Speichers in cloud/docker-compose.yml.
   - name: container
     rules:
       - alert: ContainerAusgefallen

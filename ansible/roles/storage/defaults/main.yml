@@ -1,7 +1,10 @@
 # Externe Platte (ext4) für den Cloud-Speicher und das Monitoring-Backup
 # (siehe docs/backup.md#platte).
 
-# Mountpunkt. Er hat nur diesen Zweck.
+# Mountpunkt. Er hat nur diesen Zweck. Fest eingetragen auch in
+# roles/backup (backup_mount), roles/cloud (vars, cloud_mount),
+# cloud/docker-compose.yml, deploy/systemd/cloud-speicher.service,
+# scripts/cloud-stack und in den Alarmregeln (Gruppe platte).
 storage_mount: /mnt/data
 
 # UUID des ext4-Dateisystems (Pflicht, aus der Inventory). Ein Wechsel auf

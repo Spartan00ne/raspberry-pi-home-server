@@ -26,7 +26,8 @@ app_secrets:
   grafana_admin_password: "{{ vault_grafana_admin_password }}"
 
 # Cloud-Speicher (Rolle cloud, docs/cloud-speicher.md). Die Tailscale-IP
-# steht auch im DNS-Eintrag cloud.koffler-online.de bei Cloudflare.
+# steht auch im DNS-Eintrag cloud.koffler-online.de bei Cloudflare und in
+# docs/cloud-speicher.md.
 cloud_bind_ip: 100.78.28.46
 cloud_secrets:
   cloudflare_api_token: "{{ vault_cloudflare_api_token }}"

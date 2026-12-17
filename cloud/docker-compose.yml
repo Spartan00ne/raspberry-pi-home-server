@@ -6,6 +6,9 @@
 # Tailscale-IP da ist), Befehle laufen über scripts/cloud-stack:
 #   sudo ~/homepage/scripts/cloud-stack compose ps
 #
+# Die Containernamen stehen auch im Alarm ContainerAusgefallen
+# (monitoring/prometheus/rules/alerts.yml).
+#
 # Der gesamte Zustand liegt auf der Platte unter /mnt/data/cloud. Die
 # Verzeichnisse legt Ansible an (cloud_areas in ansible/roles/cloud). Docker
 # legt sie bewusst nicht an (create_host_path: false): Fehlt die Platte, startet
@@ -124,6 +127,8 @@ networks:
   backend:
     internal: true
 
+# Die Namen stehen auch in ansible/inventory/group_vars/pi/vars.yml
+# (cloud_secrets) und im CI-Schritt "Docker Compose" (.github/workflows/ci.yml).
 secrets:
   cloudflare_api_token:
     file: ./secrets/cloudflare_api_token

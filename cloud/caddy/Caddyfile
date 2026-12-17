@@ -14,8 +14,10 @@
 }
 
 # Der Name steht auch in cloud/docker-compose.yml (NEXTCLOUD_TRUSTED_DOMAINS,
-# OVERWRITECLIURL), in monitoring/prometheus/prometheus.yml (Job cloud) und
-# in ansible/roles/cloud/defaults/main.yml (cloud_domain).
+# OVERWRITECLIURL), in monitoring/prometheus/prometheus.yml (Job cloud), in
+# den Tests monitoring/prometheus/tests/alerts_test.yml, in
+# ansible/roles/cloud/vars/main.yml (cloud_domain) und in der Doku
+# (docs/cloud-speicher.md, README.md).
 cloud.koffler-online.de {
 	# Zertifikat von Let's Encrypt per DNS-Challenge. Das Token darf nur DNS
 	# der Zone koffler-online.de bearbeiten (Vault, vault_cloudflare_api_token).
