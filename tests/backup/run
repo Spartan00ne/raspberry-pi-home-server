@@ -6,9 +6,10 @@
 # date, restic und mountpoint sind durch bin/ ersetzt.
 # PROMTOOL: Aufruf von promtool, Standard "promtool"; die CI setzt docker run.
 # Die Fälle laufen als Funktionen in einer Subshell mit eingebundener
-# Bibliothek (with_lib). ShellCheck sieht deshalb weder den Aufruf (SC2329)
-# noch, dass die Variablen der Bibliothek dort gesetzt werden (SC2031).
-# shellcheck disable=SC2031,SC2329
+# Bibliothek (with_lib). ShellCheck sieht deshalb weder den Aufruf (SC2329,
+# in älteren Versionen wie auf dem CI-Runner SC2317) noch, dass die Variablen
+# der Bibliothek dort gesetzt werden (SC2031).
+# shellcheck disable=SC2031,SC2317,SC2329
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
