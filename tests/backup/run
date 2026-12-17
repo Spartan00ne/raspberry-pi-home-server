@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Tests für scripts/backup-lib: Profil laden, Repository prüfen, Metriken
+# schreiben. Den echten Ablauf mit Docker und restic belegen Backup und
+# Restore-Test auf dem Pi (docs/backup.md).
+#
+# date, restic und mountpoint sind durch bin/ ersetzt.
+# PROMTOOL: Aufruf von promtool, Standard "promtool"; die CI setzt docker run.
+# Die Fälle laufen als Funktionen in einer Subshell mit eingebundener
+# Bibliothek (with_lib). ShellCheck sieht deshalb weder den Aufruf (SC2329,
+# in älteren Versionen wie auf dem CI-Runner SC2317) noch, dass die Variablen
+# der Bibliothek dort gesetzt werden (SC2031).
+# shellcheck disable=SC2031,SC2317,SC2329
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+lib="$here/../../scripts/backup-lib"
+read -ra promtool <<<"${PROMTOOL:-promtool}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+# with_lib <befehl>...: Führt den Befehl in einer Subshell mit eingebundener
+# Bibliothek aus. Zustand, Metriken und Zugangsdaten liegen unter $tmp.
+with_lib() {
+  (
+    export PATH="$here/bin:$PATH" METRICS_DIR="$tmp/metrics" \
+      BACKUP_STATE_DIR="$tmp/state" RESTIC_ENV_DIR="$tmp/etc"
+    # shellcheck source=scripts/backup-lib
+    source "$lib"
+    "$@"
+  )
+}
+
+reset() {
+  rm -rf "${tmp:?}"/*
+  mkdir -p "$tmp/metrics" "$tmp/etc"
+}
+
+# result NAME OK: gibt das Ergebnis eines Falls aus.
+result() {
+  if (( $2 )); then echo "ok      $1"; else echo "FEHLER  $1"; failed=1; fi
+}
+
+# expect_file NAME DATEI ERWARTET: vergleicht den Inhalt und prüft das Format.
+expect_file() {
+  local ok=1
+  if ! diff -u <(printf '%s\n' "$3") "$2"; then ok=0; fi
+  "${promtool[@]}" check metrics < "$2" || ok=0
+  result "$1" "$ok"
+}
+
+# Monitoring-Profil: Metriknamen und Datei wie vor dem Umbau auf Profile
+# (Alarme BackupFehlgeschlagen, BackupVeraltet). Ein Fehlschlag behält den
+# Zeitpunkt des letzten Erfolgs.
+reset
+backup_metrics() {
+  load_profile monitoring
+  FAKE_NOW=1000 write_metrics "$BACKUP_METRICS_FILE" "$BACKUP_METRICS_PREFIX" 1 42
+  FAKE_NOW=2000 write_metrics "$BACKUP_METRICS_FILE" "$BACKUP_METRICS_PREFIX" 0 7
+}
+with_lib backup_metrics
+expect_file "monitoring: Backup-Metriken" "$tmp/metrics/backup.prom" \
+'# HELP homepage_backup_success 1, wenn der letzte Lauf erfolgreich war.
+# TYPE homepage_backup_success gauge
+homepage_backup_success 0
+# HELP homepage_backup_last_run_timestamp_seconds Zeitpunkt des letzten Laufs.
+# TYPE homepage_backup_last_run_timestamp_seconds gauge
+homepage_backup_last_run_timestamp_seconds 2000
+# HELP homepage_backup_last_success_timestamp_seconds Zeitpunkt des letzten erfolgreichen Laufs.
+# TYPE homepage_backup_last_success_timestamp_seconds gauge
+homepage_backup_last_success_timestamp_seconds 1000
+# HELP homepage_backup_duration_seconds Dauer des letzten Laufs.
+# TYPE homepage_backup_duration_seconds gauge
+homepage_backup_duration_seconds 7'
+
+# Restore-Test-Metriken des Monitoring-Profils (Alarme
+# RestoreTestFehlgeschlagen, RestoreTestVeraltet).
+reset
+restore_test_metrics() {
+  load_profile monitoring
+  FAKE_NOW=3000 write_metrics "$RESTORE_TEST_METRICS_FILE" "$RESTORE_TEST_METRICS_PREFIX" 1 300
+}
+with_lib restore_test_metrics
+expect_file "monitoring: Restore-Test-Metriken" "$tmp/metrics/restore-test.prom" \
+'# HELP homepage_restore_test_success 1, wenn der letzte Lauf erfolgreich war.
+# TYPE homepage_restore_test_success gauge
+homepage_restore_test_success 1
+# HELP homepage_restore_test_last_run_timestamp_seconds Zeitpunkt des letzten Laufs.
+# TYPE homepage_restore_test_last_run_timestamp_seconds gauge
+homepage_restore_test_last_run_timestamp_seconds 3000
+# HELP homepage_restore_test_last_success_timestamp_seconds Zeitpunkt des letzten erfolgreichen Laufs.
+# TYPE homepage_restore_test_last_success_timestamp_seconds gauge
+homepage_restore_test_last_success_timestamp_seconds 3000
+# HELP homepage_restore_test_duration_seconds Dauer des letzten Laufs.
+# TYPE homepage_restore_test_duration_seconds gauge
+homepage_restore_test_duration_seconds 300'
+
+# expect_output NAME ERWARTET <befehl>...: vergleicht stdout und stderr.
+expect_output() {
+  local name="$1" want="$2" got
+  shift 2
+  got="$(with_lib "$@" 2>&1)" || true
+  if [[ "$got" == "$want" ]]; then
+    result "$name" 1
+  else
+    diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") || true
+    result "$name" 0
+  fi
+}
+
+# Das Profil liefert Pfade (wie bisher die Docker-Volumes) und Zugangsdaten an die einbindenden Skripte.
+reset
+printf '%s\n' RESTIC_REPOSITORY=/mnt/data/restic-monitoring \
+  RESTIC_PASSWORD_FILE=/etc/restic/monitoring.password \
+  RESTIC_CACHE_DIR=/var/cache/restic BACKUP_MOUNT=/mnt/data > "$tmp/etc/monitoring.env"
+show_profile() {
+  load_profile monitoring
+  echo "$RESTIC_REPOSITORY $RESTIC_PASSWORD_FILE $BACKUP_MOUNT $BACKUP_HOST"
+  local name
+  for name in grafana prometheus alertmanager; do echo "$name ${BACKUP_PATHS[$name]}"; done
+  echo "${BACKUP_STOP_CONTAINERS[*]} / ${BACKUP_CONTAINERS[*]}"
+  bash -c 'echo "exportiert: $RESTIC_REPOSITORY"'
+}
+expect_output "monitoring: Profil und Zugangsdaten" \
+'/mnt/data/restic-monitoring /etc/restic/monitoring.password /mnt/data raspberry-pi
+grafana /var/lib/docker/volumes/monitoring_grafana-data/_data
+prometheus /var/lib/docker/volumes/monitoring_prometheus-data/_data
+alertmanager /var/lib/docker/volumes/monitoring_alertmanager-data/_data
+grafana prometheus / grafana prometheus alertmanager
+exportiert: /mnt/data/restic-monitoring' show_profile
+
+# require_repo: Ohne eigene Zugangsdaten bricht das Profil ab, statt mit denen
+# aus der Umgebung (etwa eines anderen Profils) weiterzumachen.
+reset
+check_repo() { load_profile monitoring; require_repo; echo "Repository ok"; }
+RESTIC_REPOSITORY=/fremd RESTIC_PASSWORD_FILE=/fremd.password \
+  expect_output "require_repo: keine fremden Zugangsdaten" \
+"[backup] FEHLER: RESTIC_REPOSITORY fehlt ($tmp/etc/monitoring.env, Rolle backup)" check_repo
+
+# require_repo: Ist die Platte nicht eingehängt, schreibt restic nicht still auf
+# die SD-Karte.
+printf '%s\n' RESTIC_REPOSITORY=/mnt/data/restic-monitoring \
+  RESTIC_PASSWORD_FILE=/etc/restic/monitoring.password BACKUP_MOUNT=/mnt/data \
+  > "$tmp/etc/monitoring.env"
+FAKE_MOUNTED=/ expect_output "require_repo: Platte nicht eingehängt" \
+'[backup] FEHLER: /mnt/data ist nicht eingehängt' check_repo
+
+FAKE_MOUNTED=/mnt/data FAKE_RESTIC_RC=1 expect_output "require_repo: Repository nicht lesbar" \
+'[backup] FEHLER: restic-Repository /mnt/data/restic-monitoring nicht lesbar' check_repo
+
+FAKE_MOUNTED=/mnt/data expect_output "require_repo: Repository lesbar" \
+'Repository ok' check_repo
+
+exit "$failed"

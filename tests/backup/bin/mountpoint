@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Ersatz für mountpoint -q: eingehängt sind nur die Pfade in FAKE_MOUNTED.
+[[ " ${FAKE_MOUNTED:-} " == *" ${*: -1} "* ]]

@@ -23,6 +23,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LOG_TAG=backup
 # shellcheck source=scripts/backup-lib
 source "$SCRIPT_DIR/backup-lib"
+load_profile monitoring
 
 TAG="${1:-auto}"
 START="$(date +%s)"
@@ -30,7 +31,7 @@ START="$(date +%s)"
 finish() {
   local rc=$?
   start_containers
-  write_metrics backup homepage_backup "$(( rc == 0 ? 1 : 0 ))" "$(( $(date +%s) - START ))" || true
+  write_metrics "$BACKUP_METRICS_FILE" "$BACKUP_METRICS_PREFIX" "$(( rc == 0 ? 1 : 0 ))" "$(( $(date +%s) - START ))" || true
   if (( rc == 0 )); then
     log "Backup erfolgreich."
   else
@@ -44,8 +45,8 @@ take_lock
 require_repo
 
 paths=()
-for name in "${!BACKUP_VOLUMES[@]}"; do
-  dir="$(volume_path "${BACKUP_VOLUMES[$name]}")"
+for name in "${!BACKUP_PATHS[@]}"; do
+  dir="${BACKUP_PATHS[$name]}"
   [[ -d "$dir" ]] || die "Volume fehlt: $dir"
   paths+=("$dir")
 done

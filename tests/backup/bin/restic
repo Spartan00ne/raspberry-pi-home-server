@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Ersatz für restic: Exit-Code aus FAKE_RESTIC_RC.
+exit "${FAKE_RESTIC_RC:-0}"

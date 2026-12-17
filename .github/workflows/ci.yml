@@ -42,7 +42,10 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
       - name: ShellCheck (scripts/)
-        run: shellcheck scripts/* tests/smart/run tests/smart/bin/*
+        run: |
+          # find statt scripts/*: Die Profile liegen in scripts/backup-profiles/.
+          mapfile -t files < <(find scripts -type f)
+          shellcheck "${files[@]}" tests/*/run tests/*/bin/*
 
       # systemd startet die Skripte direkt; ohne Ausführungsrecht schlägt die
       # Unit mit 203/EXEC fehl, bevor das Skript eine Metrik schreiben kann.
@@ -50,7 +53,8 @@ jobs:
         run: |
           rc=0
           for f in scripts/*; do
-            [[ "$f" == *-lib ]] && continue
+            # Eingebunden per source, nicht gestartet: Bibliothek und Profile
+            [[ "$f" == *-lib || -d "$f" ]] && continue
             mode=$(git ls-files -s "$f" | cut -c1-6)
             [[ "$mode" == 100755 ]] || { echo "::error file=$f::nicht ausführbar ($mode)"; rc=1; }
           done
@@ -137,6 +141,11 @@ jobs:
       - name: Tests von scripts/smart
         run: |
           PROMTOOL="docker run --rm -i --entrypoint promtool $PROMETHEUS_IMAGE" tests/smart/run
+
+      # Profile und Metriken der Backup-Bibliothek (tests/backup/run).
+      - name: Tests von scripts/backup-lib
+        run: |
+          PROMTOOL="docker run --rm -i --entrypoint promtool $PROMETHEUS_IMAGE" tests/backup/run
 
       - name: Alertmanager-Konfiguration
         run: |
