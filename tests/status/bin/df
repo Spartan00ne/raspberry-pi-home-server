@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Ersatz für df -B1 --output=size,used,avail PFAD. Echte Ausgabe vom Pi
+# (18.12.2026), auch der Fehler für einen Pfad, den es nicht gibt.
+case "${*: -1}" in
+  /)
+    echo '  1B-blocks        Used      Avail'
+    echo '30800633856 24619081728 4854231040' ;;
+  /mnt/data)
+    echo '   1B-blocks       Used        Avail'
+    echo '491106508800 2150690816 463933702144' ;;
+  *)
+    echo "df: ${*: -1}: No such file or directory" >&2
+    exit 1 ;;
+esac

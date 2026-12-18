@@ -43,8 +43,10 @@ erfolgt über Nginx unter `/api/`.
 - Raspberry-Pi-Dokumentation: [`html/projekte/raspberry-pi/index.html`](html/projekte/raspberry-pi/index.html)
 - Nginx-Konfiguration: [`nginx/default.conf`](nginx/default.conf)
 
-Das Dashboard fragt `/api/status` regelmäßig ab. Der API-Container liest
-Systeminformationen des Hosts über die in Compose eingebundenen Verzeichnisse.
+Das Dashboard fragt `/api/status` regelmäßig ab. Füllstände
+und Containerstatus schreibt der Host nach `runtime/status.json`, der
+API-Container selbst hat keinen Zugriff auf SD-Karte und Platte
+([warum](docs/server-setup.md#öffentliche-dashboard-api)).
 Nginx weist Browser an, statische Dateien automatisch zu revalidieren und die
 Live-API nicht zwischenzuspeichern. Dadurch müssen bei Änderungen keine
 Versionsnummern in HTML-Dateien manuell angepasst werden.
@@ -97,8 +99,9 @@ Details und Begründung: [`docs/ci-cd.md`](docs/ci-cd.md)
 ## Status und Backups
 
 - [`runtime/status.json`](runtime/status.json) enthält den zuletzt erfassten
-  Status der drei Docker-Container.
-- [`scripts/update-status`](scripts/update-status) aktualisiert diese Datei.
+  Status der drei Docker-Container und die Füllstände von SD-Karte und Platte.
+- [`scripts/update-status`](scripts/update-status) aktualisiert diese Datei
+  alle 30 Sekunden.
 - [`scripts/backup`](scripts/backup) sichert täglich den Zustand (Grafana,
   Prometheus, Alertmanager) verschlüsselt mit restic auf die externe Platte.
   Ein wöchentlicher Restore-Test spielt das neueste Backup in Wegwerf-Container
@@ -116,7 +119,8 @@ Voraussetzungen:
 
 - Docker und Docker Compose
 - eine `.env`-Datei mit `TUNNEL_TOKEN`
-- die externe Festplatte unter `/mnt/data`
+- die externe Festplatte unter `/mnt/data` (Cloud-Speicher und Backups, die
+  Homepage läuft auch ohne)
 
 Aktualisiert wird automatisch per [CI/CD](docs/ci-cd.md). Manuell starten:
 

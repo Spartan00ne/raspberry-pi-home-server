@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Tests für scripts/update-status: Füllstände und Containerstatus in der Datei,
+# die die Dashboard-API liest. df, mountpoint und sudo sind durch bin/ ersetzt.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../../scripts/update-status"
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+failed=0
+
+# check NAME ERWARTETES_JSON; FAKE_MOUNTED steht vor dem Aufruf.
+check() {
+  local name=$1 want=$2 got
+  PATH="$here/bin:$PATH" "$script" "$out/status.json" || true
+  got="$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$out/status.json" 2>&1)" || true
+  if [[ "$got" == "$want" ]]; then
+    echo "ok      $name"
+  else
+    printf 'FEHLER  %s\n  erwartet: %s\n  bekommen: %s\n' "$name" "$want" "$got"
+    failed=1
+  fi
+}
+
+docker='"docker": {"nginx-homepage": "running", "cloudflared": "running", "dashboard-api": "running"}'
+# Prozent wie psutil: belegt / (belegt + verfügbar), df rundet dasselbe auf.
+root='"root": {"total": 30800633856, "used": 24619081728, "free": 4854231040, "percent": 83.5}'
+platte='"external_drive": {"total": 491106508800, "used": 2150690816, "free": 463933702144, "percent": 0.5}'
+
+FAKE_MOUNTED=/mnt/data check "SD-Karte und Platte" "{$docker, \"disk\": {$root, $platte}}"
+
+# Sonst stünde bei der Platte der Füllstand der SD-Karte.
+FAKE_MOUNTED='' check "Platte nicht eingehängt" "{$docker, \"disk\": {$root, \"external_drive\": null}}"
+
+# Die API läuft nicht als Besitzer der Datei.
+mode="$(stat -c %a "$out/status.json" 2>/dev/null || true)"
+if [[ "$mode" == 644 ]]; then
+  echo "ok      für den Benutzer der API lesbar"
+else
+  echo "FEHLER  für den Benutzer der API lesbar: Modus ${mode:--}, erwartet 644"
+  failed=1
+fi
+
+exit "$failed"

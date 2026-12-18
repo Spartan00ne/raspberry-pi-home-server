@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Ersatz für "sudo docker inspect ...": Jeder Container läuft.
+echo running

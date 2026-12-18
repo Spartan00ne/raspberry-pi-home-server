@@ -6,6 +6,8 @@ from flask import Flask, jsonify
 
 app = Flask(__name__)
 
+# Containerstatus und Füllstände schreibt der Host (scripts/update-status). Der
+# Container selbst hat keinen Zugriff auf SD-Karte und Platte.
 STATUS_FILE = "/runtime/status.json"
 
 
@@ -22,29 +24,12 @@ def get_temperature():
         return None
 
 
-def get_disk(path):
-    try:
-        usage = psutil.disk_usage(path)
-
-        return {
-            "total": usage.total,
-            "used": usage.used,
-            "free": usage.free,
-            "percent": usage.percent
-        }
-
-    except (FileNotFoundError, PermissionError):
-        return None
-
-
-def get_docker_status():
+def get_host_status():
     try:
         with open(STATUS_FILE) as file:
-            data = json.load(file)
+            return json.load(file)
 
-        return data.get("docker", {})
-
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError):
         return {}
 
 
@@ -52,6 +37,8 @@ def get_docker_status():
 def status():
 
     memory = psutil.virtual_memory()
+    host = get_host_status()
+    disk = host.get("disk", {})
 
     return jsonify({
         "timestamp": datetime.now(
@@ -78,11 +65,11 @@ def status():
         },
 
         "disk": {
-            "root": get_disk("/host"),
-            "external_drive": get_disk("/mnt/data")
+            "root": disk.get("root"),
+            "external_drive": disk.get("external_drive")
         },
 
-        "docker": get_docker_status()
+        "docker": host.get("docker", {})
     })
 
 

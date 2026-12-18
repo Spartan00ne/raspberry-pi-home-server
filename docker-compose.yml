@@ -35,12 +35,12 @@ services:
       web:
         aliases:
           - dashboard-api
+    # Öffentlich erreichbar, deshalb ohne Dateisysteme des Hosts: Füllstände und
+    # Containerstatus kommen aus runtime/status.json (scripts/update-status),
+    # Temperatur, RAM und Uptime aus /sys und /proc des Containers. Die CI prüft
+    # das (Smoke-Test), Begründung in docs/server-setup.md.
+    read_only: true
     volumes:
-      - /sys/class/thermal:/sys/class/thermal:ro
-      - /:/host:ro
-      # rslave: Wird die Platte erst nach dem Containerstart eingehängt, sieht
-      # die API sie trotzdem (sonst das leere Verzeichnis auf der SD-Karte).
-      - /mnt/data:/mnt/data:ro,rslave
       - ./runtime:/runtime:ro
 
 networks:

@@ -1,20 +1,52 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Schreibt, was die Dashboard-API vom Host wissen muss, nach runtime/status.json:
+# Status der drei Container und Füllstand von SD-Karte und Platte. Die API ist
+# öffentlich und bekommt deshalb selbst keinen Zugriff auf Dateisysteme des
+# Hosts (docs/server-setup.md, Abschnitt "Öffentliche Dashboard-API").
+#
+#   update-status [DATEI]    Standard: runtime/status.json (homepage-status.timer)
+set -euo pipefail
 
-set -e
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+OUTPUT="${1:-$REPO_DIR/runtime/status.json}"
+# Mountpunkt der Platte (storage_mount in ansible/roles/storage)
+MOUNT=/mnt/data
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-OUTPUT="../runtime/status.json"
+container_status() {
+  sudo docker inspect --format '{{.State.Status}}' "$1" 2>/dev/null | tr -d '\r\n' || echo unknown
+}
 
-NGINX_STATUS=$(sudo docker inspect --format '{{.State.Status}}' nginx-homepage 2>/dev/null | tr -d '\r\n' || echo "unknown")
-CLOUDFLARED_STATUS=$(sudo docker inspect --format '{{.State.Status}}' cloudflared 2>/dev/null | tr -d '\r\n' || echo "unknown")
-DASHBOARD_API_STATUS=$(sudo docker inspect --format '{{.State.Status}}' dashboard-api 2>/dev/null | tr -d '\r\n' || echo "unknown")
+# Füllstand eines Dateisystems als JSON, null wenn df scheitert. Prozent wie
+# df: belegt / (belegt + verfügbar), ohne die reservierten Blöcke von ext4.
+disk_usage() {
+  local usage
+  usage="$(LC_ALL=C df -B1 --output=size,used,avail "$1" | tail -n 1)" || { echo null; return; }
+  LC_ALL=C awk '{
+    printf "{\"total\": %s, \"used\": %s, \"free\": %s, \"percent\": %.1f}\n", $1, $2, $3, 100 * $2 / ($2 + $3)
+  }' <<< "$usage"
+}
 
-cat > "$OUTPUT" <<EOF
+# Ohne Mount liegt unter MOUNT das leere Verzeichnis auf der SD-Karte.
+external_drive() {
+  if mountpoint -q "$MOUNT"; then disk_usage "$MOUNT"; else echo null; fi
+}
+
+# Erst daneben schreiben, dann ersetzen: Die API liest nie eine halbe Datei.
+tmp="$(mktemp "$OUTPUT.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp" <<EOF
 {
   "docker": {
-    "nginx-homepage": "$NGINX_STATUS",
-    "cloudflared": "$CLOUDFLARED_STATUS",
-    "dashboard-api": "$DASHBOARD_API_STATUS"
+    "nginx-homepage": "$(container_status nginx-homepage)",
+    "cloudflared": "$(container_status cloudflared)",
+    "dashboard-api": "$(container_status dashboard-api)"
+  },
+  "disk": {
+    "root": $(disk_usage /),
+    "external_drive": $(external_drive)
   }
 }
 EOF
+# Die API läuft als eigener Benutzer und muss die Datei lesen können.
+chmod 644 "$tmp"
+mv "$tmp" "$OUTPUT"
