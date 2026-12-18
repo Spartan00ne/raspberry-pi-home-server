@@ -178,14 +178,15 @@ Einmalig, vor dem ersten Ansible-Lauf mit der Rolle `cloud`:
    mit privaten Adressen. Dann unter *Heimnetz → Netzwerk →
    Netzwerkeinstellungen → DNS-Rebind-Schutz* `cloud.koffler-online.de`
    als Ausnahme eintragen. Sonst erreicht der blackbox-exporter Nextcloud nicht.
-5. PR mergen, warten, bis der Deploy durch ist, dann
-   `ansible-playbook site.yml --tags cloud`. Der erste Start lädt die Images
-   und installiert Nextcloud, das dauert einige Minuten.
+5. PR mergen und warten, bis der Deploy durch ist.
 6. Das Caddy-Image muss öffentlich sein, sonst kann der Pi es nicht ziehen:
    `docker pull ghcr.io/spartan00ne/raspberry-pi-home-server/caddy:<tag>`
    ohne Login. Sonst unter *Packages → caddy → Package settings* auf
-   **Public** stellen.
-7. `ansible-playbook site.yml --check` mit `changed=0`.
+   **Public** stellen. Der Tag ist `tree-` plus die Ausgabe von
+   `git rev-parse HEAD:cloud/caddy-image`.
+7. `ansible-playbook site.yml --tags cloud`. Der erste Start lädt die Images
+   und installiert Nextcloud, das dauert einige Minuten.
+8. `ansible-playbook site.yml --check` mit `changed=0`.
 
 Bei einem neuen Pi (neue Tailscale-IP): `cloud_bind_ip` und den DNS-Eintrag
 anpassen. Die Rolle bricht ab, solange beide nicht passen.

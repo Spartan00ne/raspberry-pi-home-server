@@ -3,8 +3,10 @@
 
 # Mountpunkt. Er hat nur diesen Zweck. Fest eingetragen auch in
 # roles/backup (backup_mount), roles/cloud (vars, cloud_mount),
-# cloud/docker-compose.yml, deploy/systemd/cloud-speicher.service,
-# scripts/cloud-stack und in den Alarmregeln (Gruppe platte).
+# docker-compose.yml und api/app.py (dashboard-api), cloud/docker-compose.yml,
+# deploy/systemd/cloud-speicher.service, scripts/cloud-stack, den Alarmregeln
+# (Gruppen raspberry-pi und platte) samt Tests und im Grafana-Dashboard
+# cloud-speicher.json.
 storage_mount: /mnt/data
 
 # UUID des ext4-Dateisystems (Pflicht, aus der Inventory). Ein Wechsel auf
