@@ -9,7 +9,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 failed=0
 
-# check NAME ERWARTETES_JSON; FAKE_MOUNTED steht vor dem Aufruf.
+# check NAME ERWARTETES_JSON; FAKE_MOUNTED und FAKE_DF_FAILS stehen vor dem Aufruf.
 check() {
   local name=$1 want=$2 got
   PATH="$here/bin:$PATH" "$script" "$out/status.json" || true
@@ -31,6 +31,9 @@ FAKE_MOUNTED=/mnt/data check "SD-Karte und Platte" "{$docker, \"disk\": {$root, 
 
 # Sonst stünde bei der Platte der Füllstand der SD-Karte.
 FAKE_MOUNTED='' check "Platte nicht eingehängt" "{$docker, \"disk\": {$root, \"external_drive\": null}}"
+
+FAKE_MOUNTED=/mnt/data FAKE_DF_FAILS=/mnt/data \
+  check "df scheitert an der Platte" "{$docker, \"disk\": {$root, \"external_drive\": null}}"
 
 # Die API läuft nicht als Besitzer der Datei.
 mode="$(stat -c %a "$out/status.json" 2>/dev/null || true)"
