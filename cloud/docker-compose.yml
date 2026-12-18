@@ -1,0 +1,138 @@
+# Cloud-Speicher: Nextcloud mit PostgreSQL, Redis und Caddy (ADR 0002, 0004,
+# docs/cloud-speicher.md).
+#
+# Nicht von Hand mit "docker compose" starten: Den Stack startet
+# cloud-speicher.service (nur mit eingehängter Platte und erst, wenn die
+# Tailscale-IP da ist), Befehle laufen über scripts/cloud-stack:
+#   sudo ~/homepage/scripts/cloud-stack compose ps
+#
+# Die Containernamen stehen auch im Alarm ContainerAusgefallen
+# (monitoring/prometheus/rules/alerts.yml).
+#
+# Der gesamte Zustand liegt auf der Platte unter /mnt/data/cloud. Die
+# Verzeichnisse legt Ansible an (cloud_areas in ansible/roles/cloud). Docker
+# legt sie bewusst nicht an (create_host_path: false): Fehlt die Platte, startet
+# ein Container lieber gar nicht, als auf der SD-Karte neu anzufangen.
+name: cloud
+
+services:
+  caddy:
+    # Eigenes Image mit DNS-Plugin (cloud/caddy-image), Tag setzt scripts/cloud-stack.
+    image: ${CADDY_IMAGE:?Stack nur über scripts/cloud-stack starten}
+    container_name: caddy
+    restart: unless-stopped
+    # Das Token kommt als Docker-Secret und wird erst im Container zur
+    # Umgebungsvariable, die der Caddyfile liest. So steht es weder in
+    # "docker inspect" noch in der Prozessliste des Pi.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        CF_API_TOKEN="$$(cat /run/secrets/cloudflare_api_token)"
+        export CF_API_TOKEN
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    secrets: [cloudflare_api_token]
+    ports:
+      # Nur die Tailscale-IP, nie alle Interfaces: Docker umgeht ufw.
+      # CLOUD_BIND_IP schreibt Ansible nach cloud/.env (cloud_bind_ip).
+      - ${CLOUD_BIND_IP:?fehlt in cloud/.env}:443:443/tcp
+    volumes:
+      # Verzeichnis statt Einzeldatei, damit ein Update per Git ankommt.
+      - ./caddy:/etc/caddy:ro
+      - type: bind
+        source: /mnt/data/cloud/caddy
+        target: /data
+        bind: {create_host_path: false}
+    depends_on: [nextcloud]
+    networks: [frontend]
+
+  nextcloud:
+    image: nextcloud:35.0.4-apache
+    container_name: nextcloud
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: nextcloud-db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # Nur bei der Erstinstallation gelesen. Ein neues Passwort im Vault
+      # ändert das Passwort des Admins nicht (docs/cloud-speicher.md).
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD_FILE: /run/secrets/nextcloud_admin_password
+      NEXTCLOUD_DATA_DIR: /var/www/data
+      # Der Name steht auch in cloud/caddy/Caddyfile (dort die übrigen Fundorte).
+      NEXTCLOUD_TRUSTED_DOMAINS: cloud.koffler-online.de
+      OVERWRITECLIURL: https://cloud.koffler-online.de
+      OVERWRITEPROTOCOL: https
+      # Caddy ist der einzige Proxy. Das Netz steht unten unter networks.
+      TRUSTED_PROXIES: 172.30.1.0/24
+      APACHE_DISABLE_REWRITE_IP: "1"
+      REDIS_HOST: nextcloud-redis
+    secrets: [postgres_password, nextcloud_admin_password]
+    volumes:
+      # Code, Konfiguration und Apps
+      - type: bind
+        source: /mnt/data/cloud/nextcloud
+        target: /var/www/html
+        bind: {create_host_path: false}
+      # Dateien der Benutzer (die Originale)
+      - type: bind
+        source: /mnt/data/cloud/data
+        target: /var/www/data
+        bind: {create_host_path: false}
+    depends_on:
+      nextcloud-db: {condition: service_healthy}
+      nextcloud-redis: {condition: service_started}
+    networks: [frontend, backend]
+
+  nextcloud-db:
+    image: postgres:18.7-alpine
+    container_name: nextcloud-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      # Ab PostgreSQL 18 liegt PGDATA unter /var/lib/postgresql/<version>/docker.
+      - type: bind
+        source: /mnt/data/cloud/postgres
+        target: /var/lib/postgresql
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, pg_isready, -U, nextcloud, -d, nextcloud]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  nextcloud-redis:
+    image: redis:8.12.2-alpine
+    container_name: nextcloud-redis
+    restart: unless-stopped
+    # Nur Cache und Sperren, nichts davon muss einen Neustart überleben.
+    command: [redis-server, --save, "", --appendonly, "no"]
+    networks: [backend]
+
+networks:
+  # Caddy und Nextcloud. Caddy braucht das Internet für Let's Encrypt und die
+  # Cloudflare-API, Nextcloud für den App Store. Das Netz steht auch in
+  # TRUSTED_PROXIES oben.
+  frontend:
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24
+  # Datenbank und Redis, ohne Weg ins Internet.
+  backend:
+    internal: true
+
+# Die Namen stehen auch in ansible/inventory/group_vars/pi/vars.yml
+# (cloud_secrets) und im CI-Schritt "Docker Compose" (.github/workflows/ci.yml).
+secrets:
+  cloudflare_api_token:
+    file: ./secrets/cloudflare_api_token
+  postgres_password:
+    file: ./secrets/postgres_password
+  nextcloud_admin_password:
+    file: ./secrets/nextcloud_admin_password

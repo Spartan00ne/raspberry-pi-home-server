@@ -123,6 +123,20 @@ apply() {
     fi
   fi
 
+  # Den Cloud-Stack startet cloud-speicher.service, nur mit eingehängter Platte
+  # (docs/cloud-speicher.md). Läuft die Unit nicht, bleibt er aus.
+  if touched '^cloud/'; then
+    if systemctl is-active --quiet cloud-speicher.service; then
+      log "Cloud-Stack geändert: neu laden"
+      sudo systemctl reload cloud-speicher.service || return 1
+      if touched '^cloud/caddy/'; then
+        sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || return 1
+      fi
+    else
+      log "WARN: cloud-speicher.service läuft nicht (Platte, Ansible?), Cloud-Stack nicht neu geladen"
+    fi
+  fi
+
   if touched '(^|/)systemd/'; then
     log "WARN: systemd-Units geändert, bitte manuell installieren (siehe docs/ci-cd.md)"
   fi

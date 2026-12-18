@@ -27,6 +27,9 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/spartan00ne/raspberry-pi-home-server/dashboard-api
+  # Caddy mit DNS-Plugin für den Cloud-Speicher (cloud/caddy-image). Gleicher
+  # Name in scripts/cloud-stack (CADDY_REPO).
+  CADDY_IMAGE: ghcr.io/spartan00ne/raspberry-pi-home-server/caddy
 
 jobs:
   lint:
@@ -92,6 +95,11 @@ jobs:
         with:
           dockerfile: api/Dockerfile
 
+      - name: Hadolint (Caddy-Image)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: cloud/caddy-image/Dockerfile
+
       - name: Grafana-Dashboards sind gültiges JSON
         run: |
           for f in monitoring/grafana/dashboards/*.json; do
@@ -125,6 +133,11 @@ jobs:
           mkdir -p monitoring/secrets
           touch monitoring/secrets/{telegram_bot_token,telegram_chat_id,grafana_admin_password}
           docker compose -f monitoring/docker-compose.yml config --quiet
+          # Cloud-Stack: Image und IP setzen auf dem Pi scripts/cloud-stack und cloud/.env.
+          mkdir -p cloud/secrets
+          touch cloud/secrets/{cloudflare_api_token,postgres_password,nextcloud_admin_password}
+          CADDY_IMAGE=caddy:ci CLOUD_BIND_IP=100.64.0.1 \
+            docker compose -f cloud/docker-compose.yml config --quiet
 
       - name: Prometheus-Konfiguration und Alarmregeln
         run: |
@@ -379,3 +392,69 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+
+  # Tag ist der Tree-Hash von cloud/caddy-image (wie in scripts/cloud-stack):
+  # Gleiches Verzeichnis ergibt denselben Tag, der Pi lädt Caddy also nur neu,
+  # wenn sich das Image wirklich ändert. Der Build kommt meist aus dem Cache.
+  caddy:
+    name: Caddy-Image bauen (arm64)
+    needs: [lint, validate]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tag aus dem Tree-Hash
+        id: tag
+        run: echo "tag=tree-$(git rev-parse HEAD:cloud/caddy-image)" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Tags und Labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.CADDY_IMAGE }}
+          tags: |
+            type=raw,value=${{ steps.tag.outputs.tag }}
+
+      - name: Bauen
+        uses: docker/build-push-action@v7
+        with:
+          context: cloud/caddy-image
+          platforms: linux/arm64
+          load: true
+          tags: caddy:test
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,scope=caddy,mode=max
+
+      # Ohne das Plugin scheitert die DNS-Challenge erst auf dem Pi. Das Plugin
+      # prüft das Format des Tokens (35 bis 50 Zeichen), daher der lange Dummy.
+      - name: Smoke-Test (Plugin und Caddyfile)
+        run: |
+          docker run --rm caddy:test caddy list-modules | grep -x dns.providers.cloudflare
+          docker run --rm -e CF_API_TOKEN=ci-dummy-token-ci-dummy-token-ci-dummy -v "$PWD/cloud/caddy:/etc/caddy:ro" caddy:test \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Bei GHCR anmelden
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Veröffentlichen
+        if: env.PUSH == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: cloud/caddy-image
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=caddy

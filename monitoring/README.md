@@ -27,7 +27,7 @@ Prometheus, Grafana und Alertmanager. Alarme kommen per Telegram aufs Handy.
 | **grafana** | Dashboard. Öffentlich nur lesend, Verwaltung nur per SSH-Tunnel. |
 | **node-exporter** | Host-Metriken. Läuft im Host-Netzwerk, damit `eth0`/`wlan0` echt gemessen werden. |
 | **cadvisor** | CPU, RAM und Netzwerk pro Container. |
-| **blackbox-exporter** | Ruft die Website über das Internet auf: Erreichbarkeit, Antwortzeit, TLS-Zertifikat. |
+| **blackbox-exporter** | Ruft die Website über das Internet auf: Erreichbarkeit, Antwortzeit, TLS-Zertifikat. Prüft auch den [Cloud-Speicher](../docs/cloud-speicher.md#monitoring) über Tailscale. |
 
 Zusätzlich schreibt [`scripts/pi-metrics`](../scripts/pi-metrics) alle 30 s die
 Raspberry-Pi-spezifischen Werte aus `vcgencmd` (Unterspannung, Drosselung,
@@ -67,11 +67,13 @@ Definiert in [`prometheus/rules/alerts.yml`](prometheus/rules/alerts.yml):
 | ArbeitsspeicherKnapp | RAM > 90 % (10 min) | warning |
 | CpuDauerlast | Last > 1,5 × Kerne (15 min) | warning |
 | PiNeugestartet | Laufzeit < 10 min | info |
-| ContainerAusgefallen | Einer der erwarteten Container fehlt (2 min) | critical |
+| ContainerAusgefallen | Einer der erwarteten Container fehlt, auch die vier des Cloud-Speichers (2 min) | critical |
 | ZielNichtErreichbar | Prometheus erreicht einen Exporter nicht | warning |
 | WebsiteOffline | Website aus dem Internet nicht erreichbar (3 min) | critical |
 | WebsiteLangsam | Antwortzeit > 3 s (10 min) | warning |
-| ZertifikatLaeuftAb | TLS-Zertifikat < 14 Tage gültig | warning |
+| ZertifikatLaeuftAb | TLS-Zertifikat der Website < 14 Tage gültig | warning |
+| CloudSpeicherNichtBereit | Statusseite des Cloud-Speichers über Tailscale nicht bereit (10 min): nicht erreichbar, kein gültiges Zertifikat, nicht installiert oder Wartungsmodus ([Cloud-Speicher](../docs/cloud-speicher.md#monitoring)) | critical |
+| CloudZertifikatLaeuftAb | TLS-Zertifikat des Cloud-Speichers < 14 Tage gültig (1 h) | warning |
 | DeploymentFehlgeschlagen | Ein Commit konnte nicht ausgerollt werden ([CI/CD](../docs/ci-cd.md)) | warning |
 | DeploymentVeraltet | `homepage-deploy.timer` prüft nicht mehr (15 min) | warning |
 | BackupFehlgeschlagen | Letztes Backup fehlgeschlagen ([Backup](../docs/backup.md)) | warning |

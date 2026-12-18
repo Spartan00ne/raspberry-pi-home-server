@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Startet und steuert den Compose-Stack des Cloud-Speichers (cloud/).
+#
+#   cloud-stack up              Stack starten bzw. auf den Stand im Checkout bringen
+#   cloud-stack stop            Container anhalten
+#   cloud-stack compose ARGS    beliebiger docker-compose-Befehl, z. B. "compose ps"
+#
+# Aufgerufen von cloud-speicher.service (up, stop, reload = up) und
+# scripts/deploy (über systemctl reload). Läuft als root, von Hand mit sudo.
+#
+# Der Stack startet nur, wenn die Platte eingehängt ist und die Tailscale-IP
+# existiert: Docker kann den Port sonst nicht an sie binden und gibt den
+# Container auf. Die Abhängigkeit vom Mount steht zusätzlich in der Unit
+# (RequiresMountsFor).
+set -euo pipefail
+
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+STACK_DIR="$REPO_DIR/cloud"
+# Mountpunkt der Platte (storage_mount in ansible/roles/storage, Pfade in cloud/docker-compose.yml)
+MOUNT=/mnt/data
+# Image aus der CI (Job "Caddy-Image bauen" in .github/workflows/ci.yml, gleicher Tag)
+CADDY_REPO=ghcr.io/spartan00ne/raspberry-pi-home-server/caddy
+# So lange wartet "up" auf die Tailscale-IP (beim Booten kommt sie nach Docker).
+IP_WAIT_SECONDS=120
+
+log() { echo "[cloud-stack] $*"; }
+die() { echo "[cloud-stack] FEHLER: $*" >&2; exit 1; }
+
+# Der Tag ist der Tree-Hash von cloud/caddy-image: gleiches Verzeichnis,
+# gleiches Image. Die CI rechnet genauso.
+caddy_image() {
+  local tree
+  # safe.directory: Das Skript läuft als root, der Checkout gehört dem Admin.
+  tree="$(git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" rev-parse HEAD:cloud/caddy-image)" ||
+    die "cloud/caddy-image fehlt im Checkout"
+  echo "$CADDY_REPO:tree-$tree"
+}
+
+# CLOUD_BIND_IP aus cloud/.env (schreibt Ansible, cloud_bind_ip).
+bind_ip() {
+  local ip
+  ip="$(sed -n 's/^CLOUD_BIND_IP=//p' "$STACK_DIR/.env" 2>/dev/null)"
+  [[ -n "$ip" ]] || die "CLOUD_BIND_IP fehlt in $STACK_DIR/.env (Ansible, Rolle cloud)"
+  echo "$ip"
+}
+
+wait_for_ip() {
+  local ip="$1" waited=0
+  until ip -4 -o addr show | grep -qF " inet $ip/"; do
+    (( waited < IP_WAIT_SECONDS )) || die "Tailscale-IP $ip ist nach ${IP_WAIT_SECONDS} s nicht da (tailscale status)"
+    (( waited == 0 )) && log "warte auf die Tailscale-IP $ip"
+    sleep 2
+    (( waited += 2 ))
+  done
+}
+
+compose() {
+  local image
+  image="$(caddy_image)"
+  CADDY_IMAGE="$image" docker compose --project-directory "$STACK_DIR" "$@"
+}
+
+main() {
+  case "${1:-}" in
+    up)
+      mountpoint -q "$MOUNT" || die "$MOUNT ist nicht eingehängt, der Stack startet nicht"
+      wait_for_ip "$(bind_ip)"
+      compose up -d --remove-orphans
+      ;;
+    stop)
+      compose stop
+      ;;
+    compose)
+      shift
+      compose "$@"
+      ;;
+    *)
+      sed -n '2,6s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+      exit 2
+      ;;
+  esac
+}
+
+main "$@"

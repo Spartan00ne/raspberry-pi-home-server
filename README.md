@@ -58,7 +58,7 @@ Container und die Erreichbarkeit der Website von außen. Probleme wie hohe
 Temperatur, Unterspannung, volle Platten, ausgefallene Container oder eine nicht
 erreichbare Website meldet er per Telegram.
 
-- **Prometheus** sammelt die Metriken und wertet 21 Alarmregeln aus (mit Unit-Tests).
+- **Prometheus** sammelt die Metriken und wertet 32 Alarmregeln aus (mit Unit-Tests).
 - **Grafana** zeigt das Dashboard, öffentlich nur lesend.
 - **Alertmanager** schickt die Alarme an Telegram.
 - **node-exporter**, **cAdvisor** und **blackbox-exporter** liefern Host-,
@@ -68,6 +68,15 @@ erreichbare Website meldet er per Telegram.
 
 Aufbau, Alarme, Sicherheitsentscheidungen und Einrichtung stehen in
 [`monitoring/README.md`](monitoring/README.md).
+
+## Cloud-Speicher
+
+Ein schlankes Nextcloud mit PostgreSQL und Redis unter
+`https://cloud.koffler-online.de`, nur aus dem Tailnet erreichbar. Ein
+eigener Caddy, nur an die Tailscale-IP gebunden, holt das Zertifikat per
+DNS-Challenge über Cloudflare. Alle Daten liegen auf der externen Platte, und
+ohne sie startet der Stack nicht. Aufbau, Einrichtung und Betrieb:
+[`docs/cloud-speicher.md`](docs/cloud-speicher.md)
 
 ## CI/CD
 
@@ -137,8 +146,8 @@ Der ganze Server ist mit **Ansible** beschrieben ([`ansible/`](ansible/)).
 Ein frisch geflashter Pi wird mit einem Playbook wieder zum laufenden Server:
 Härtung, Docker, Anwendung, Secrets und Timer.
 
-- 10 Rollen (`base`, `storage`, `ssh`, `firewall`, `tailscale`, `updates`,
-  `boot`, `docker`, `app`, `backup`)
+- 12 Rollen (`base`, `storage`, `ssh`, `firewall`, `tailscale`, `updates`,
+  `boot`, `docker`, `app`, `cloud`, `backup`, `smart`)
 - Secrets verschlüsselt im Ansible Vault, die CI kennt das Passwort nie
 - Schutz vor Aussperren: Schlüsselprüfung per `assert`, sshd-Validierung,
   Rettungs-Timer für die Firewall

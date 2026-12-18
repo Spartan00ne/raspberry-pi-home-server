@@ -1,0 +1,25 @@
+[Unit]
+Description=Cloud-Speicher: Compose-Stack (Nextcloud, PostgreSQL, Redis, Caddy)
+Documentation=file:///home/simeon/homepage/docs/cloud-speicher.md
+# Nur mit eingehängter Platte (storage_mount in ansible/roles/storage). Wird sie
+# ausgehängt, hält systemd den Stack an. Ohne Platte würden PostgreSQL und
+# Nextcloud auf der SD-Karte neu anfangen.
+RequiresMountsFor=/mnt/data
+# Wants statt Requires: Ein Neustart von Docker soll den Stack nicht über
+# systemd anhalten. Die Container startet Docker dann selbst wieder.
+Wants=docker.service tailscaled.service network-online.target
+After=docker.service tailscaled.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# root: Docker. Wartet auf die Tailscale-IP, bevor Caddy den Port bindet.
+ExecStart=/home/simeon/homepage/scripts/cloud-stack up
+# scripts/deploy lädt neu, wenn sich cloud/ ändert.
+ExecReload=/home/simeon/homepage/scripts/cloud-stack up
+ExecStop=/home/simeon/homepage/scripts/cloud-stack stop
+# Der erste Start lädt die Images.
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

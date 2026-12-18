@@ -11,6 +11,6 @@ Der Cloud-Speicher heißt `cloud.koffler-online.de`. Der öffentliche DNS-Eintra
 ## Consequences
 
 - Caddy braucht ein eigenes Image mit dem Plugin `caddy-dns/cloudflare`, das in der CI gebaut wird.
-- Das Cloudflare-Token darf nur `Zone:DNS:Edit` für `koffler-online.de` und kommt aus dem Vault.
+- Das Cloudflare-Token darf nur `Zone:DNS:Edit` für `koffler-online.de` und kommt aus dem Vault. Das Plugin braucht zusätzlich `Zone:Zone:Read` für dieselbe Zone, um sie zu finden (nachgetragen bei #26).
 - Der Name steht in den öffentlichen Certificate-Transparency-Logs, ist aber nur im Tailnet erreichbar.
 - Weil Docker ufw umgeht, wird der Port ausdrücklich an die Tailscale-IP gebunden, und Caddy startet erst, wenn `tailscale0` existiert.

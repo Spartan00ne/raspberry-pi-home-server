@@ -75,6 +75,8 @@
       tags: [docker]
     - role: app
       tags: [app]
+    - role: cloud
+      tags: [cloud]
     - role: backup
       tags: [backup]
     - role: smart

@@ -7,3 +7,21 @@ modules:
       follow_redirects: true
       headers:
         User-Agent: koffler-online-monitoring/1.0 (blackbox-exporter)
+
+  # Statusseite des Cloud-Speichers (Job cloud in prometheus.yml), über
+  # Tailscale, den öffentlichen DNS-Eintrag und Caddy. Bereit heißt:
+  # gültiges Zertifikat, installiert und nicht im Wartungsmodus.
+  nextcloud_status:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      follow_redirects: false
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '"installed":\s*true'
+        - '"maintenance":\s*false'
+      headers:
+        User-Agent: koffler-online-monitoring/1.0 (blackbox-exporter)
