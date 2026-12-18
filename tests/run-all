@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Startet alle Prüfungen, die ohne Docker gehen, parallel: eine Zeile je
+# Prüfung, bei einem Fehlschlag danach die volle Ausgabe. Exit-Code 1, wenn
+# eine Prüfung fehlschlägt oder ihr Programm fehlt.
+#
+#   tests/run-all            alle Prüfungen
+#   tests/run-all MUSTER     nur Prüfungen, deren Name auf das Muster passt (Regex)
+#
+# Nur für den Controller: Die CI (.github/workflows/ci.yml) ruft dieselben
+# Werkzeuge einzeln auf, meist in den Images aus den Compose-Dateien. Was
+# Docker braucht (docker compose config, Hadolint, blackbox, nginx -t,
+# Ansible-Testlauf), prüft nur sie.
+#
+# Die Funktionen check_* ruft die Schleife unten über ihren Namen auf, das
+# sieht ShellCheck nicht (SC2329, in älteren Versionen SC2317).
+# shellcheck disable=SC2317,SC2329
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+pattern="${1:-.}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+check_shellcheck() {
+  local files
+  mapfile -t files < <(find scripts -type f)
+  shellcheck "${files[@]}" tests/run-all tests/*/run tests/*/bin/*
+}
+check_actionlint() { actionlint; }
+check_promtool-config() { promtool check config monitoring/prometheus/prometheus.yml; }
+check_promtool-rules() { promtool check rules monitoring/prometheus/rules/alerts.yml; }
+check_promtool-test() { promtool test rules monitoring/prometheus/tests/alerts_test.yml; }
+check_amtool() { amtool check-config monitoring/alertmanager/alertmanager.yml; }
+check_ansible-lint() { cd ansible && ansible-lint --profile production; }
+check_markdownlint() {
+  # Version wie in DavidAnson/markdownlint-cli2-action (CI-Schritt "markdownlint")
+  npx --yes markdownlint-cli2@0.24.0 "**/*.md"
+}
+check_psscriptanalyzer() { pwsh -NoProfile -c 'Invoke-ScriptAnalyzer -Path windows -Recurse -EnableExit'; }
+check_namen() { tests/namen.py; }
+check_smart() { tests/smart/run; }
+check_backup() { tests/backup/run; }
+
+mapfile -t names < <(declare -F | sed -n 's/^declare -f check_//p' | grep -E -- "$pattern" || true)
+(( ${#names[@]} > 0 )) || { echo "Keine Prüfung passt auf: $pattern" >&2; exit 2; }
+
+pids=()
+for name in "${names[@]}"; do
+  ( "check_$name" ) > "$tmp/$name" 2>&1 < /dev/null &
+  pids+=("$!")
+done
+
+failed=()
+for i in "${!names[@]}"; do
+  if wait "${pids[$i]}"; then
+    echo "ok      ${names[$i]}"
+  else
+    echo "FEHLER  ${names[$i]}"
+    failed+=("${names[$i]}")
+  fi
+done
+
+(( ${#failed[@]} > 0 )) || exit 0
+for name in "${failed[@]}"; do
+  printf '\n--- %s\n' "$name"
+  cat "$tmp/$name"
+done
+exit 1

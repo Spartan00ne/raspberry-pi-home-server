@@ -48,7 +48,7 @@ jobs:
         run: |
           # find statt scripts/*: Die Profile liegen in scripts/backup-profiles/.
           mapfile -t files < <(find scripts -type f)
-          shellcheck "${files[@]}" tests/*/run tests/*/bin/*
+          shellcheck "${files[@]}" tests/run-all tests/*/run tests/*/bin/*
 
       # systemd startet die Skripte direkt; ohne Ausführungsrecht schlägt die
       # Unit mit 203/EXEC fehl, bevor das Skript eine Metrik schreiben kann.
@@ -159,6 +159,10 @@ jobs:
       - name: Tests von scripts/backup-lib
         run: |
           PROMTOOL="docker run --rm -i --entrypoint promtool $PROMETHEUS_IMAGE" tests/backup/run
+
+      # Container- und Secret-Namen, die in mehreren Dateien stehen.
+      - name: Feste Namen stimmen überein
+        run: tests/namen.py
 
       - name: Alertmanager-Konfiguration
         run: |

@@ -41,10 +41,13 @@ Läuft bei jedem Push, jedem Pull Request, manuell und einmal pro Woche
 | Job | Prüft |
 |---|---|
 | **Lint** | Workflows samt `run:`-Blöcken (actionlint), Shell-Skripte und ihre Tests (ShellCheck), Python-API (Ruff, Regeln in [`api/ruff.toml`](../api/ruff.toml)), Dockerfiles (Hadolint), PowerShell-Skript des [Backup-Ziels](backup-ziel.md) (PSScriptAnalyzer, alle Regeln), Grafana-Dashboards (gültiges JSON), Zeilenlänge der Doku (markdownlint, Regeln in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) |
-| **Konfiguration prüfen** | alle drei Compose-Dateien, Prometheus-Konfiguration und Regeln (`promtool check`), [Unit-Tests der Alarme](../monitoring/prometheus/tests/alerts_test.yml) (`promtool test rules`), Alertmanager (`amtool`), Blackbox-Exporter, nginx (`nginx -t`), [Tests von `scripts/smart`](../tests/smart/README.md) und [`scripts/backup-lib`](../tests/backup/run) samt Format der Metriken (`promtool check metrics`) |
+| **Konfiguration prüfen** | alle drei Compose-Dateien, Prometheus-Konfiguration und Regeln (`promtool check`), [Unit-Tests der Alarme](../monitoring/prometheus/tests/alerts_test.yml) (`promtool test rules`), Alertmanager (`amtool`), Blackbox-Exporter, nginx (`nginx -t`), [Tests von `scripts/smart`](../tests/smart/README.md) und [`scripts/backup-lib`](../tests/backup/run) samt Format der Metriken (`promtool check metrics`), [gleiche Container- und Secret-Namen](../tests/namen.py) in Compose, Alarm und Ansible |
 | **Image bauen (arm64)** | baut die Dashboard-API auf einem nativen ARM64-Runner, startet sie und fragt `/api/health` und `/api/status` ab. Nur auf `main`: Push nach GHCR als `sha-<commit>` und `main`. |
 | **Caddy-Image bauen (arm64)** | baut Caddy mit DNS-Plugin für den [Cloud-Speicher](cloud-speicher.md#caddy-image), prüft das Plugin und den Caddyfile. Nur auf `main`: Push nach GHCR als `tree-<hash>` (Tree-Hash von `cloud/caddy-image`). |
 | **Ansible (Lint + Testlauf)** | Lint und ein Testlauf des Playbooks in einem Container, siehe [ansible.md](ansible.md#tests). Läuft nur, wenn sich `ansible/`, `deploy/systemd/` oder `ci.yml` ändert, außerdem beim wöchentlichen und beim manuellen Lauf. |
+
+Lokal startet [`tests/run-all`](../tests/run-all) alle Prüfungen, die ohne
+Docker gehen.
 
 Die Prüfwerkzeuge laufen in genau den Image-Versionen, die in den
 Compose-Dateien stehen. Ein Versionssprung in Compose wird also automatisch mit
