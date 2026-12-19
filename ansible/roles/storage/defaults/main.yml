@@ -1,13 +1,20 @@
 # Externe Platte (ext4) für den Cloud-Speicher und das Monitoring-Backup
 # (siehe docs/backup.md#platte).
 
-# Mountpunkt. Er hat nur diesen Zweck. Fest eingetragen auch in
-# roles/backup (backup_mount), roles/cloud (vars, cloud_mount),
-# scripts/update-status samt Tests (Füllstand für die dashboard-api),
-# cloud/docker-compose.yml,
-# deploy/systemd/cloud-speicher.service, scripts/cloud-stack, den Alarmregeln
-# (Gruppen raspberry-pi und platte) samt Tests und im Grafana-Dashboard
-# cloud-speicher.json.
+# Mountpunkt. Er hat nur diesen Zweck. Fest eingetragen auch in diesen Dateien
+# (ein Pfad je Zeile, tests/namen.py vergleicht die Liste mit dem Repo):
+#   ansible/roles/backup/defaults/main.yml            backup_mount
+#   ansible/roles/cloud/vars/main.yml                 cloud_mount
+#   cloud/docker-compose.yml
+#   deploy/systemd/cloud-speicher.service
+#   monitoring/grafana/dashboards/cloud-speicher.json
+#   monitoring/prometheus/rules/alerts.yml            Gruppen raspberry-pi und platte
+#   monitoring/prometheus/tests/alerts_test.yml
+#   scripts/cloud-stack
+#   scripts/update-status                             Füllstand für die dashboard-api
+#   tests/backup/run
+#   tests/status/bin/df
+#   tests/status/run
 storage_mount: /mnt/data
 
 # UUID des ext4-Dateisystems (Pflicht, aus der Inventory). Ein Wechsel auf
