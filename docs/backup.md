@@ -133,7 +133,7 @@ einem Umzug ist sie erst nach einigen Tagen aussagekräftig.
 Bei einem Wechsel kommen später die Daten des Cloud-Speichers dazu (Bereich
 `cloud`). Bei einem Neuformatieren derselben Platte muss vor dem Aushängen
 alles gestoppt sein, was die Platte nutzt (`sudo fuser -vm /mnt/data`), z. B.
-`dashboard-api` mit seinem Bind-Mount.
+der Cloud-Speicher (`sudo systemctl stop cloud-speicher`).
 
 ### SMART
 

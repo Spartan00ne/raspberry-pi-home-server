@@ -87,6 +87,16 @@
   become: true
   become_user: "{{ app_user }}"
 
+# Hierhin schreibt scripts/update-status als app_user. Ohne das Verzeichnis legt
+# Docker es beim Start der dashboard-api als root an.
+- name: Verzeichnis für den Status des Hosts
+  ansible.builtin.file:
+    path: "{{ app_dir }}/runtime"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: "0755"
+
 # --- Secrets ---------------------------------------------------------------
 
 - name: Verzeichnis für Docker-Secrets

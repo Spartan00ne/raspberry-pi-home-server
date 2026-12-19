@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Ersatz für df -B1 --output=size,used,avail PFAD. Echte Ausgabe vom Pi
+# (18.12.2026). Für den Pfad in FAKE_DF_FAILS scheitert es wie echtes df:
+# Exit-Code 1, nichts auf stdout.
+[[ "${*: -1}" != "${FAKE_DF_FAILS:-}" ]] || exit 1
+case "${*: -1}" in
+  /)
+    echo '  1B-blocks        Used      Avail'
+    echo '30800633856 24619081728 4854231040' ;;
+  /mnt/data)
+    echo '   1B-blocks       Used        Avail'
+    echo '491106508800 2150690816 463933702144' ;;
+esac

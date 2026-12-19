@@ -96,6 +96,35 @@ nutzen `sudo docker`.
   Backup, Status und Pi-Metriken.
 - Monitoring-Details stehen in [`monitoring/README.md`](../monitoring/README.md).
 
+### Öffentliche Dashboard-API
+
+Die `dashboard-api` ist über `/api/` aus dem Internet erreichbar. Eine Lücke
+darin darf weder die Originale des Cloud-Speichers noch das Monitoring-Backup
+oder Secrets von der SD-Karte preisgeben. Deshalb bekommt der Container
+([`docker-compose.yml`](../docker-compose.yml)) nur, was er braucht:
+
+- **Kein Dateisystem des Hosts.** Der einzige Bind ist `runtime/`, nur lesend.
+  [`scripts/update-status`](../scripts/update-status) misst die Füllstände alle
+  30 Sekunden auf dem Host mit `df` und schreibt sie nach
+  `runtime/status.json`. Ist die Platte nicht eingehängt, steht dort `null`
+  statt des Füllstands der SD-Karte.
+- **Nicht root** (Benutzer 10001) und **nur lesbares Root-Dateisystem**
+  (`read_only: true`).
+
+Verworfen: ein leeres Verzeichnis je Dateisystem als Bind, an dem die API selbst
+misst. Docker wartet beim Booten nicht auf die Platte (`nofail`). Käme sie
+später, startete der Container nicht oder zeigte bis zum nächsten Neustart den
+Füllstand der SD-Karte. Ein Bind von `/mnt/data` selbst enthielte die Daten,
+denn Docker-Binds sind rekursiv.
+
+Der Smoke-Test der CI prüft Benutzer, Binds und `read_only`. Am Pi:
+
+```bash
+sudo docker exec dashboard-api id -u                                # 10001
+sudo docker inspect -f '{{json .HostConfig.Binds}}' dashboard-api   # nur runtime
+curl -s https://koffler-online.de/api/status                        # disk wie df -B1 / /mnt/data
+```
+
 ## 8. Tailscale — Rolle `tailscale`
 
 Der Pi ist mit dem Tag `tag:cloud` im Tailnet. Er übernimmt weder die
