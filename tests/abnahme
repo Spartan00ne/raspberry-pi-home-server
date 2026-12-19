@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Abnahme am Pi nach dem Merge eines PRs, vom Controller aus:
+#
+#   tests/abnahme PR    z. B. tests/abnahme 60
+#
+# Wartet auf CI und Deploy genau dieses Merge-Commits und prüft dann:
+#   - jeder Container aus den Compose-Dateien läuft und ist nicht unhealthy
+#   - im Prometheus ist kein Alarm aktiv (wartende Alarme werden nur gezeigt,
+#     ein neuer Alarm schlägt erst nach seinem "for" an)
+#   - ansible-playbook site.yml --check meldet changed=0
+# Ändert nichts am Pi. Was ein Ticket sonst verlangt, kommt von Hand dazu.
+# Exit-Code 0: alles in Ordnung, 1: eine Prüfung ist fehlgeschlagen.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+REPO=Spartan00ne/raspberry-pi-home-server
+PI=raspberrypi
+# CI etwa 3 Minuten, Deploy-Timer alle 2 Minuten
+DEPLOY_WAIT_SECONDS=900
+# Neu gestartete Container brauchen bis zum ersten Healthcheck etwas Zeit.
+CONTAINER_WAIT_SECONDS=90
+
+die() { echo "FEHLER  $*" >&2; exit 1; }
+
+[[ "${1:-}" =~ ^[0-9]+$ ]] || { sed -n '2,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+pr="$1"
+
+# --- Merge ----------------------------------------------------------------
+
+read -r state base merge < <(gh pr view "$pr" -R "$REPO" --json state,baseRefName,mergeCommit \
+  -q '[.state, .baseRefName, .mergeCommit.oid // "-"] | join(" ")') || die "PR #$pr nicht lesbar (gh)"
+[[ "$state" == MERGED && "$base" == main ]] || die "PR #$pr ist nicht in main gemerged (Status $state, Ziel $base)"
+# Ansible vergleicht den Pi mit diesem Checkout, er muss den Merge enthalten.
+git merge-base --is-ancestor "$merge" HEAD 2>/dev/null ||
+  die "Der Checkout hier enthält ${merge:0:7} nicht: git switch main && git pull"
+echo "ok      PR #$pr ist gemerged (${merge:0:7})"
+
+# --- CI und Deploy --------------------------------------------------------
+
+# deployed_commit statt HEAD: scripts/deploy setzt es erst nach dem Health-Check.
+# Ein späterer Commit, der den Merge enthält, zählt auch.
+deploy_state() {
+  # shellcheck disable=SC2029  # der Commit soll hier eingesetzt werden
+  ssh "$PI" "cd ~/.local/state/homepage-deploy || exit
+    if git -C ~/homepage merge-base --is-ancestor $merge \"\$(cat deployed_commit)\" 2>/dev/null; then echo deployed
+    elif [ \"\$(cat failed_commit 2>/dev/null)\" = $merge ]; then echo failed
+    else echo waiting; fi"
+}
+
+SECONDS=0
+# Ist der Pi kurz nicht erreichbar, zählt das als "noch nicht".
+while state="$(deploy_state || true)"; [[ "$state" != deployed ]]; do
+  [[ "$state" != failed ]] ||
+    die "CI oder Deploy von ${merge:0:7} fehlgeschlagen: ssh $PI journalctl -u homepage-deploy -n 50"
+  (( SECONDS < DEPLOY_WAIT_SECONDS )) || die "${merge:0:7} ist nach $DEPLOY_WAIT_SECONDS s nicht ausgerollt"
+  (( SECONDS > 5 )) || echo "...     warte auf CI und Deploy von ${merge:0:7}"
+  sleep 15
+done
+echo "ok      ${merge:0:7} ist ausgerollt"
+
+# --- Zustand am Pi --------------------------------------------------------
+
+failed=0
+result() {  # NAME BEFUND; leerer Befund heißt in Ordnung
+  if [[ -z "$2" ]]; then echo "ok      $1"; else printf 'FEHLER  %s\n%s\n' "$1" "$2"; failed=1; fi
+}
+
+mapfile -t containers < <(sed -n 's/^ *container_name: *//p' \
+  docker-compose.yml monitoring/docker-compose.yml cloud/docker-compose.yml)
+
+# Container, die fehlen, nicht laufen oder (noch) nicht healthy sind.
+container_problems() {
+  local list name line
+  list="$(ssh "$PI" "sudo -n docker ps -a --format '{{.Names}} {{.State}} {{.Status}}'")" ||
+    { echo "docker ps nicht lesbar"; return; }
+  for name in "${containers[@]}"; do
+    line="$(grep "^$name " <<< "$list" || true)"
+    [[ "$line" == "$name running "* && "$line" != *unhealthy* && "$line" != *"health: starting"* ]] ||
+      echo "${line:-$name fehlt}"
+  done
+}
+
+SECONDS=0
+problems="$(container_problems)"
+while [[ -n "$problems" ]] && (( SECONDS < CONTAINER_WAIT_SECONDS )); do
+  sleep 10
+  problems="$(container_problems)"
+done
+result "${#containers[@]} Container laufen" "$problems"
+
+alerts="$(ssh "$PI" curl -fsS http://127.0.0.1:9090/api/v1/alerts | python3 -c '
+import json, sys
+for alert in json.load(sys.stdin)["data"]["alerts"]:
+    print(alert["state"], alert["labels"]["alertname"])
+')" || alerts="firing (Prometheus nicht lesbar)"
+result "kein aktiver Alarm" "$(grep '^firing' <<< "$alerts" || true)"
+grep '^pending' <<< "$alerts" || true
+
+# changed > 0 heißt meist: Der PR braucht noch einen Ansible-Lauf (Merge Danger).
+check="$(cd ansible && ANSIBLE_FORCE_COLOR=0 ansible-playbook site.yml --check 2>&1)" || true
+if grep -qE "^$PI +: .* changed=0 +unreachable=0 +failed=0 " <<< "$check"; then
+  result "Ansible --check: changed=0" ""
+else
+  result "Ansible --check: changed=0" \
+    "$(grep -E '^(TASK|changed:|fatal:|failed:|ERROR|\[ERROR)|changed=' <<< "$check" |
+       grep -B1 -E '^(changed:|fatal:|failed:|ERROR|\[ERROR)|changed=' || tail -n 20 <<< "$check")"
+fi
+
+exit "$failed"
