@@ -24,7 +24,7 @@ trap 'rm -rf "$tmp"' EXIT
 check_shellcheck() {
   local files
   mapfile -t files < <(find scripts -type f)
-  shellcheck "${files[@]}" tests/run-all tests/*/run tests/*/bin/*
+  shellcheck "${files[@]}" tests/run-all tests/abnahme tests/*/run tests/*/bin/*
 }
 check_actionlint() { actionlint; }
 check_promtool-config() { promtool check config monitoring/prometheus/prometheus.yml; }
