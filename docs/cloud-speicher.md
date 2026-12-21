@@ -148,7 +148,7 @@ der Oberfläche setzt der nächste Lauf zurück, sofern sie dort steht.
 | Vorschaubilder | [`nextcloud-previews.timer`](../deploy/systemd/nextcloud-previews.timer) um 01:30 (`preview:pre-generate`), höchstens 2048 Pixel, JPEG-Qualität 60 |
 | Papierkorb | `trashbin_retention_obligation` `30, 30`: mindestens und höchstens 30 Tage |
 | PostgreSQL | `shared_buffers` 64 MB, `maintenance_work_mem` 32 MB ([`docker-compose.yml`](../cloud/docker-compose.yml)) |
-| Große Uploads | Caddy begrenzt weder Größe noch Dauer einer Anfrage. PHP nimmt bis 16 GB an einem Stück (`PHP_UPLOAD_LIMIT`), Web und Clients laden ohnehin in Stücken |
+| Große Uploads | Caddy begrenzt weder Größe noch Dauer einer Anfrage. PHP nimmt bis 16 GB an einem Stück (`PHP_UPLOAD_LIMIT`), Apache begrenzt nicht (`APACHE_BODY_LIMIT`). Web und Clients laden ohnehin in Stücken |
 
 Beide Timer überspringen ihren Lauf ohne Fehler, wenn `cloud-speicher.service`
 nicht läuft (keine Platte).

@@ -1,3 +1,6 @@
+# Der Name der Unit steht auch in scripts/deploy, in ansible/roles/cloud
+# (defaults, handlers, tasks) und in deploy/systemd/nextcloud-cron.service und
+# nextcloud-previews.service.
 [Unit]
 Description=Cloud-Speicher: Compose-Stack (Nextcloud, PostgreSQL, Redis, Caddy)
 Documentation=file:///home/simeon/homepage/docs/cloud-speicher.md

@@ -52,6 +52,8 @@ services:
 
   nextcloud:
     image: nextcloud:35.0.4-apache
+    # Der Name steht auch in cloud_occ (ansible/roles/cloud/vars/main.yml) und
+    # in deploy/systemd/nextcloud-cron.service und nextcloud-previews.service.
     container_name: nextcloud
     restart: unless-stopped
     environment:
@@ -72,9 +74,11 @@ services:
       TRUSTED_PROXIES: 172.30.1.0/24
       APACHE_DISABLE_REWRITE_IP: "1"
       REDIS_HOST: nextcloud-redis
-      # Große Dateien ohne Chunking (z. B. WebDAV-PUT vom Handy). Web und
-      # Clients laden in Stücken hoch, die Grenze gilt dann pro Stück.
+      # Große Dateien ohne Chunking (z. B. WebDAV-PUT vom Handy): PHP nimmt
+      # bis 16 GB an, Apache begrenzt nicht (0, das Image setzt sonst 1 GB).
+      # Web und Clients laden in Stücken hoch, die Grenzen gelten dann pro Stück.
       PHP_UPLOAD_LIMIT: 16G
+      APACHE_BODY_LIMIT: "0"
     secrets: [postgres_password, nextcloud_admin_password]
     volumes:
       # Code, Konfiguration und Apps

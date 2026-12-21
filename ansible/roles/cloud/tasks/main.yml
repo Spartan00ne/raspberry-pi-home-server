@@ -211,7 +211,9 @@
 # Apps und Einstellungen aus vars/main.yml (cloud_apps_*, cloud_settings). Die
 # Filter in filter_plugins/nextcloud.py vergleichen mit dem Ist-Zustand und
 # liefern nur die nötigen occ-Befehle. Im Check-Modus vor dem ersten Start
-# ist die Ausgabe leer, dann stünde alles an.
+# ist die Ausgabe leer, dann stünde alles an. Scheitert das Lesen bei
+# laufendem Nextcloud (z. B. Wartungsmodus), scheitern auch die Befehle, und
+# der Lauf bricht laut ab.
 - name: Apps und Einstellungen
   when: cloud_start_services
   block:

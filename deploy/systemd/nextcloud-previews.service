@@ -6,6 +6,7 @@ After=cloud-speicher.service
 [Service]
 Type=oneshot
 # Läuft der Stack nicht (keine Platte), überspringt systemd den Lauf ohne Fehler.
+# Der Containername steht in cloud/docker-compose.yml (dort die übrigen Fundorte).
 ExecCondition=/usr/bin/systemctl is-active --quiet cloud-speicher.service
 # nice im Container: Das Erzeugen läuft dort, nicht im docker-Client.
 # Größen und Qualität: cloud_settings in ansible/roles/cloud/vars/main.yml.
