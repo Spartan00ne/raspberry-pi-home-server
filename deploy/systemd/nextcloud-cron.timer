@@ -1,0 +1,11 @@
+[Unit]
+Description=Hintergrundjobs von Nextcloud alle 5 Minuten
+
+[Timer]
+# Wie von Nextcloud empfohlen. Läuft ein Durchgang länger, startet systemd
+# keinen zweiten daneben.
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

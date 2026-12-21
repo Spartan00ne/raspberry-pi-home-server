@@ -93,6 +93,9 @@ services:
       - --docker_only=true
       - --housekeeping_interval=30s
       - --store_container_labels=false
+      # Nur das Compose-Projekt als Label, z. B. für den RAM des Stacks
+      # cloud im Dashboard Cloud-Speicher.
+      - --whitelisted_container_labels=com.docker.compose.project
       - --enable_metrics=cpu,memory,network
     volumes:
       - /:/rootfs:ro

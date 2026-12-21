@@ -129,6 +129,41 @@ startet die Rolle den Stack neu.
   stehen in **ContainerAusgefallen**
   ([Monitoring](../monitoring/README.md#alarme)).
 
+## Schlank betrieben
+
+Nextcloud läuft nur mit dem, was der Cloud-Speicher braucht (Ticket #27).
+Apps und Einstellungen stehen in der Rolle `cloud`
+([`vars/main.yml`](../ansible/roles/cloud/vars/main.yml): `cloud_apps_enabled`,
+`cloud_apps_disabled`, `cloud_settings`). Jeder Lauf vergleicht sie mit
+`occ app:list` und `occ config:list` und führt nur die nötigen occ-Befehle
+aus ([Filter](../ansible/roles/cloud/filter_plugins/nextcloud.py), Tests in
+[`tests/nextcloud`](../tests/nextcloud/README.md)). Eine Änderung von Hand in
+der Oberfläche setzt der nächste Lauf zurück, sofern sie dort steht.
+
+| Thema | Umsetzung |
+|---|---|
+| Apps | An: Dateien, Fotos, Versionen, Papierkorb, Preview Generator. Aus: Dashboard, Talk, Office (`office`, `richdocuments`), Kalender, Kontakte, Aktivität, Empfehlungen, AppAPI, Wetter, Begrüßungsdialog |
+| Caches | APCu (`memcache.local`), Redis für verteilten Cache und Sperren |
+| Hintergrundjobs | System-Cron: [`nextcloud-cron.timer`](../deploy/systemd/nextcloud-cron.timer) alle 5 Minuten, schwere Jobs 22:00–02:00 UTC (`maintenance_window_start`), während des Backups setzt der Cron aus |
+| Vorschaubilder | [`nextcloud-previews.timer`](../deploy/systemd/nextcloud-previews.timer) um 22:00 UTC (`preview:pre-generate`, höchstens 4 Stunden, endet vor dem Backup um 02:15 UTC), höchstens 2048 Pixel, JPEG-Qualität 60. Der eigene Hintergrundjob der App ist aus (`job_disabled`), sonst liefe er tagsüber mit dem Cron. Beim Ansehen erzeugt Nextcloud fehlende Bilder weiterhin sofort |
+| Papierkorb | `trashbin_retention_obligation` `30, 30`: mindestens und höchstens 30 Tage |
+| PostgreSQL | `shared_buffers` 64 MB, `maintenance_work_mem` 32 MB ([`docker-compose.yml`](../cloud/docker-compose.yml)) |
+| Große Uploads | Caddy begrenzt weder Größe noch Dauer einer Anfrage. PHP nimmt bis 16 GB an einem Stück (`PHP_UPLOAD_LIMIT`), Apache begrenzt nicht (`APACHE_BODY_LIMIT`). Web und Clients laden ohnehin in Stücken |
+
+Beide Timer überspringen ihren Lauf ohne Fehler, wenn `cloud-speicher.service`
+nicht läuft (keine Platte).
+
+Der Preview Generator erzeugt nachts nur Bilder für Dateien, die seit seiner
+Installation dazugekommen sind. Für ältere einmalig (dauert auf dem Pi lange):
+
+```bash
+sudo docker exec -u www-data nextcloud nice -n 19 php occ preview:generate-all
+```
+
+Den RAM des Stacks zeigt das Dashboard Cloud-Speicher (cAdvisor, alle
+Container des Compose-Projekts `cloud`). Im Leerlauf sind etwa 300–500 MB
+erwartet.
+
 ## Benutzer
 
 | Zugang | Zweck | Angelegt von |
@@ -200,6 +235,8 @@ sudo ~/homepage/scripts/cloud-stack compose logs -f caddy    # Zertifikat, Zugri
 sudo docker exec -u www-data nextcloud php occ status        # installiert, Wartungsmodus?
 sudo systemctl restart cloud-speicher                        # alles neu starten
 sudo ss -tlnp | grep ':443 '                                 # nur 100.78.28.46:443
+systemctl list-timers 'nextcloud-*'                          # Cron und Vorschaubilder
+sudo docker exec -u www-data nextcloud php occ setupchecks   # Warnungen der Admin-Übersicht
 ```
 
 Den Stack nie direkt mit `docker compose` in `cloud/` steuern: Ohne

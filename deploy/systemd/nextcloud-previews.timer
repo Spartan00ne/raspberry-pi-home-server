@@ -1,0 +1,13 @@
+[Unit]
+Description=Vorschaubilder neuer Dateien jede Nacht um 22:00 UTC
+
+[Timer]
+# Im Wartungsfenster von Nextcloud (22:00 bis 02:00 UTC). Der Lauf endet
+# spätestens nach 4 Stunden (nextcloud-previews.service), vor dem Backup um
+# 02:15 UTC. Zeitplan in homepage-backup.timer.
+# Ohne Persistent: Ein verpasster Lauf (Pi aus) kommt in der nächsten Nacht,
+# nicht tagsüber. Die Warteschlange des Preview Generators geht nicht verloren.
+OnCalendar=*-*-* 22:00:00 UTC
+
+[Install]
+WantedBy=timers.target

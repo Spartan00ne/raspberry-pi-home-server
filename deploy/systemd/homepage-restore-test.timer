@@ -1,8 +1,9 @@
 [Unit]
-Description=Wöchentlicher Restore-Test sonntags um 04:00
+Description=Wöchentlicher Restore-Test sonntags um 03:15 UTC
 
 [Timer]
-OnCalendar=Sun *-*-* 04:00:00
+# Nach dem Backup, Zeitplan in homepage-backup.timer.
+OnCalendar=Sun *-*-* 03:15:00 UTC
 Persistent=true
 
 [Install]

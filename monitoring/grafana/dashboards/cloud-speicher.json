@@ -1,7 +1,7 @@
 {
   "uid": "cloud-speicher",
   "title": "Cloud-Speicher",
-  "description": "Externe Platte unter /mnt/data mit den Daten des Cloud-Speichers und dem Monitoring-Backup: Füllstand, lineare Prognose, wann sie voll ist, und SMART-Werte (Sektoren, Selbsttest, Temperatur).",
+  "description": "Externe Platte unter /mnt/data mit den Daten des Cloud-Speichers und dem Monitoring-Backup: Füllstand, lineare Prognose, wann sie voll ist, SMART-Werte (Sektoren, Selbsttest, Temperatur) und der RAM der Container des Cloud-Speichers.",
   "tags": [
     "raspberry-pi",
     "prometheus",
@@ -835,6 +835,118 @@
           ],
           "fields": "",
           "values": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "RAM des Stacks",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Arbeitsspeicher aller Container des Cloud-Speichers (Compose-Projekt cloud) laut cAdvisor. Im Leerlauf erwartet: etwa 300–500 MB. Orange darüber, rot ab 1 GB.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_compose_project=\"cloud\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 524288000
+              },
+              {
+                "color": "red",
+                "value": 1073741824
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "RAM je Container",
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Arbeitsspeicher je Container des Cloud-Speichers laut cAdvisor, gestapelt: Die Oberkante ist der RAM des ganzen Stacks.",
+      "maxDataPoints": 200,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"cloud\"})",
+          "legendFormat": "{{name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     }

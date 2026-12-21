@@ -20,3 +20,54 @@ cloud_areas:
   - {name: data, owner: "33", group: "33", mode: "0770"}       # Dateien der Benutzer
   - {name: postgres, owner: "70", group: "70", mode: "0700"}   # Datenbank
   - {name: caddy, owner: "0", group: "0", mode: "0700"}        # Zertifikate
+
+# occ im Container, als www-data (dem Besitzer von config.php). Der
+# Containername steht in cloud/docker-compose.yml (dort die übrigen Fundorte).
+cloud_occ: [docker, exec, -u, www-data, nextcloud, php, occ]
+
+# --- Schlankes Nextcloud (Ticket #27) --------------------------------------
+# Die Rolle gleicht Apps und Einstellungen bei jedem Lauf ab (Filter in
+# filter_plugins/nextcloud.py). Eine App, die in keiner der Listen steht,
+# lässt sie in Ruhe.
+
+# Bleiben an bzw. werden installiert. previewgenerator erzeugt die
+# Vorschaubilder nachts (nextcloud-previews.timer).
+cloud_apps_enabled: [files, photos, files_versions, files_trashbin, previewgenerator]
+
+# Werden ausgeschaltet, falls installiert. weather_status und firstrunwizard
+# (Wetter im Profil, Begrüßungsdialog) braucht der Cloud-Speicher nicht.
+# Office gibt es als office (im
+# Image enthalten) und richdocuments (App Store). app_api: Externe Apps brauchen
+# einen Docker-Daemon, den es hier nicht gibt, ohne ihn warnt die
+# Admin-Übersicht.
+cloud_apps_disabled: [dashboard, spreed, office, richdocuments, calendar, contacts, activity, recommendations, app_api, weather_status, firstrunwizard]
+
+# Einstellungen: app "system" für config.php (type wie bei occ
+# config:system:set --type), sonst die App-Konfiguration.
+cloud_settings:
+  # Caches: APCu im PHP-Prozess, Redis für alles, was mehrere Prozesse teilen.
+  # Den Redis-Host setzt das Image aus REDIS_HOST (cloud/docker-compose.yml).
+  - {app: system, key: memcache.local, value: '\OC\Memcache\APCu'}
+  - {app: system, key: memcache.distributed, value: '\OC\Memcache\Redis'}
+  - {app: system, key: memcache.locking, value: '\OC\Memcache\Redis'}
+  # Hintergrundjobs über nextcloud-cron.timer statt bei Seitenaufrufen.
+  - {app: core, key: backgroundjobs_mode, value: cron}
+  # Schwere Hintergrundjobs nur 22:00 bis 02:00 UTC (Nextcloud rechnet nur in
+  # UTC, deshalb laufen alle Timer mit fester Uhrzeit in UTC). Danach das
+  # Backup um 02:15 UTC, Zeitplan in deploy/systemd/homepage-backup.timer.
+  - {app: system, key: maintenance_window_start, value: 22, type: integer}
+  # Papierkorb: gelöschte Dateien mindestens und höchstens 30 Tage.
+  - {app: system, key: trashbin_retention_obligation, value: "30, 30"}
+  # Telefonnummern ohne Ländervorwahl gelten als deutsch.
+  - {app: system, key: default_phone_region, value: DE}
+  # Vorschaubilder: höchstens 2048 Pixel, JPEG mit Qualität 60, und nachts
+  # nur die Größen, die Dateiliste und Fotos brauchen.
+  - {app: system, key: preview_max_x, value: 2048, type: integer}
+  - {app: system, key: preview_max_y, value: 2048, type: integer}
+  - {app: preview, key: jpeg_quality, value: "60"}
+  - {app: previewgenerator, key: squareSizes, value: "32 256"}
+  - {app: previewgenerator, key: widthSizes, value: "256 384"}
+  - {app: previewgenerator, key: heightSizes, value: "256"}
+  # Sonst erzeugt der Hintergrundjob der App die Bilder alle 5 Minuten über
+  # den Tag (nextcloud-cron.timer), statt nachts (empfohlen von der App).
+  - {app: previewgenerator, key: job_disabled, value: true, type: boolean}

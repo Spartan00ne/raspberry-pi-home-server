@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sichert den Zustand des Servers mit restic auf die externe Festplatte.
-# Läuft täglich um 03:00 (homepage-backup.timer), Details in docs/backup.md.
+# Läuft täglich um 02:15 UTC (homepage-backup.timer), Details in docs/backup.md.
 #
 # Gesichert werden nur Daten, die sich nicht aus Git und Ansible Vault neu
 # erzeugen lassen: die Docker-Volumes von Grafana, Prometheus und Alertmanager.

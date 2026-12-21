@@ -118,12 +118,15 @@
 - name: Geänderte Units und Secrets sofort übernehmen
   ansible.builtin.meta: flush_handlers
 
-# Im Check-Modus vor der ersten Installation gibt es die Unit noch nicht.
-- name: Cloud-Speicher aktivieren
+# Im Check-Modus vor der ersten Installation gibt es die Units noch nicht.
+# Die Timer laufen auch, solange Nextcloud noch nicht installiert ist: Ohne
+# Installation endet cron.php sofort.
+- name: Cloud-Speicher und Timer aktivieren
   ansible.builtin.systemd_service:
-    name: cloud-speicher.service
+    name: "{{ item }}"
     enabled: true
     state: "{{ 'started' if cloud_start_services else omit }}"
+  loop: "{{ ['cloud-speicher.service'] + cloud_timers }}"
   when: not (ansible_check_mode and cloud_units is changed)
 
 # --- Nextcloud -----------------------------------------------------------
@@ -135,7 +138,8 @@
     # NEXTCLOUD_ADMIN_USER). Im Check-Modus vor dem ersten Start gibt es den
     # Container noch nicht.
     - name: Warten, bis Nextcloud installiert ist
-      ansible.builtin.command: docker exec -u www-data nextcloud php occ status --output=json
+      ansible.builtin.command:
+        argv: "{{ cloud_occ + ['status', '--output=json'] }}"
       register: cloud_status
       changed_when: false
       check_mode: false
@@ -157,7 +161,8 @@
       when: not ansible_check_mode
 
     - name: Vorhandene Benutzer lesen
-      ansible.builtin.command: docker exec -u www-data nextcloud php occ user:list --output=json
+      ansible.builtin.command:
+        argv: "{{ cloud_occ + ['user:list', '--output=json'] }}"
       register: cloud_user_list
       changed_when: false
       check_mode: false
@@ -199,4 +204,67 @@
       ansible.builtin.debug:
         msg: "Würde Benutzer anlegen: {{ cloud_missing_users | join(', ') }}"
       when: ansible_check_mode and cloud_missing_users | length > 0
+      changed_when: true
+
+# --- Schlankes Nextcloud -------------------------------------------------
+
+# Apps und Einstellungen aus vars/main.yml (cloud_apps_*, cloud_settings). Die
+# Filter in filter_plugins/nextcloud.py vergleichen mit dem Ist-Zustand und
+# liefern nur die nötigen occ-Befehle. Im Check-Modus vor dem ersten Start
+# ist die Ausgabe leer, dann stünde alles an. Sonst muss das Lesen klappen.
+- name: Apps und Einstellungen
+  when: cloud_start_services
+  block:
+    - name: Apps lesen
+      ansible.builtin.command:
+        argv: "{{ cloud_occ + ['app:list', '--output=json'] }}"
+      register: cloud_app_list
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    # Ohne --private: Passwörter stehen dann nicht im Log, und die Rolle
+    # setzt keine.
+    - name: Einstellungen lesen
+      ansible.builtin.command:
+        argv: "{{ cloud_occ + ['config:list', '--output=json'] }}"
+      register: cloud_config_list
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Apps und Einstellungen müssen lesbar sein
+      ansible.builtin.assert:
+        that: cloud_app_list.rc == 0 and cloud_config_list.rc == 0
+        fail_msg: >-
+          occ app:list bzw. config:list scheitert: {{ cloud_app_list.stderr }}
+          {{ cloud_config_list.stderr }}
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Nötige occ-Befehle bestimmen
+      ansible.builtin.set_fact:
+        cloud_occ_changes: >-
+          {{ (cloud_app_list.stdout if cloud_app_list.rc == 0 else '')
+             | nextcloud_app_changes(cloud_apps_enabled, cloud_apps_disabled)
+             + (cloud_config_list.stdout if cloud_config_list.rc == 0 else '')
+             | nextcloud_config_changes(cloud_settings) }}
+
+    # Erst die Apps, dann die Einstellungen.
+    - name: Apps und Einstellungen anpassen
+      ansible.builtin.command:
+        argv: "{{ cloud_occ + item }}"
+      loop: "{{ cloud_occ_changes }}"
+      loop_control:
+        label: "{{ item | join(' ') }}"
+      changed_when: true
+      when: not ansible_check_mode
+
+    - name: Apps und Einstellungen (Vorschau)
+      ansible.builtin.debug:
+        msg: "Würde ausführen: occ {{ item | join(' ') }}"
+      loop: "{{ cloud_occ_changes }}"
+      loop_control:
+        label: "{{ item | join(' ') }}"
+      when: ansible_check_mode
       changed_when: true
