@@ -142,10 +142,10 @@ der Oberfläche setzt der nächste Lauf zurück, sofern sie dort steht.
 
 | Thema | Umsetzung |
 |---|---|
-| Apps | An: Dateien, Fotos, Versionen, Papierkorb, Preview Generator. Aus: Dashboard, Talk, Office (`office`, `richdocuments`), Kalender, Kontakte, Aktivität, Empfehlungen, AppAPI |
+| Apps | An: Dateien, Fotos, Versionen, Papierkorb, Preview Generator. Aus: Dashboard, Talk, Office (`office`, `richdocuments`), Kalender, Kontakte, Aktivität, Empfehlungen, AppAPI, Wetter, Begrüßungsdialog |
 | Caches | APCu (`memcache.local`), Redis für verteilten Cache und Sperren |
-| Hintergrundjobs | System-Cron: [`nextcloud-cron.timer`](../deploy/systemd/nextcloud-cron.timer) alle 5 Minuten, schwere Jobs ab 01:00 UTC (`maintenance_window_start`) |
-| Vorschaubilder | [`nextcloud-previews.timer`](../deploy/systemd/nextcloud-previews.timer) um 01:30 (`preview:pre-generate`), höchstens 2048 Pixel, JPEG-Qualität 60 |
+| Hintergrundjobs | System-Cron: [`nextcloud-cron.timer`](../deploy/systemd/nextcloud-cron.timer) alle 5 Minuten, schwere Jobs 22:00–02:00 UTC (`maintenance_window_start`), während des Backups setzt der Cron aus |
+| Vorschaubilder | [`nextcloud-previews.timer`](../deploy/systemd/nextcloud-previews.timer) um 22:00 UTC (`preview:pre-generate`, höchstens 4 Stunden, endet vor dem Backup um 02:15 UTC), höchstens 2048 Pixel, JPEG-Qualität 60. Der eigene Hintergrundjob der App ist aus (`job_disabled`), sonst liefe er tagsüber mit dem Cron. Beim Ansehen erzeugt Nextcloud fehlende Bilder weiterhin sofort |
 | Papierkorb | `trashbin_retention_obligation` `30, 30`: mindestens und höchstens 30 Tage |
 | PostgreSQL | `shared_buffers` 64 MB, `maintenance_work_mem` 32 MB ([`docker-compose.yml`](../cloud/docker-compose.yml)) |
 | Große Uploads | Caddy begrenzt weder Größe noch Dauer einer Anfrage. PHP nimmt bis 16 GB an einem Stück (`PHP_UPLOAD_LIMIT`), Apache begrenzt nicht (`APACHE_BODY_LIMIT`). Web und Clients laden ohnehin in Stücken |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wöchentlicher Restore-Test (homepage-restore-test.timer, sonntags 04:00).
+# Wöchentlicher Restore-Test (homepage-restore-test.timer, sonntags 03:15 UTC).
 # Ein Backup zählt erst, wenn es sich zurückspielen lässt. Der Test nutzt
 # denselben Restore-Pfad wie der Ernstfall (scripts/restore) und prüft:
 #

@@ -1,8 +1,17 @@
 [Unit]
-Description=Tägliches Backup des Zustands um 03:00
+Description=Tägliches Backup des Zustands um 02:15 UTC
 
 [Timer]
-OnCalendar=*-*-* 03:00:00
+# Zeitplan der Nacht, alle Uhrzeiten in UTC, weil Nextcloud sein
+# Wartungsfenster nur in UTC kennt. Nichts davon überschneidet sich mit dem
+# Backup:
+#   22:00-02:00  Wartungsfenster von Nextcloud (maintenance_window_start in
+#                ansible/roles/cloud/vars/main.yml)
+#   22:00        nextcloud-previews.timer, höchstens 4 Stunden
+#   02:15        Backup (hier), währenddessen setzt nextcloud-cron.service aus
+#   03:00 Sa     smart-selftest.timer (monitoring/systemd)
+#   03:15 So     homepage-restore-test.timer
+OnCalendar=*-*-* 02:15:00 UTC
 Persistent=true
 
 [Install]

@@ -52,8 +52,11 @@ services:
 
   nextcloud:
     image: nextcloud:35.0.4-apache
-    # Der Name steht auch in cloud_occ (ansible/roles/cloud/vars/main.yml) und
-    # in deploy/systemd/nextcloud-cron.service und nextcloud-previews.service.
+    # Der Name steht auch in ansible/roles/cloud (cloud_occ in vars/main.yml,
+    # "Benutzer anlegen" in tasks/main.yml), in
+    # deploy/systemd/nextcloud-cron.service und nextcloud-previews.service und
+    # wie alle Containernamen im Alarm ContainerAusgefallen (alerts.yml und
+    # monitoring/prometheus/tests/alerts_test.yml).
     container_name: nextcloud
     restart: unless-stopped
     environment:

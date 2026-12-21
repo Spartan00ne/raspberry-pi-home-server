@@ -17,7 +17,7 @@ Leck öffnen.
 ## Überblick
 
 ```
-03:00 täglich   homepage-backup.timer
+02:15 UTC tägl. homepage-backup.timer
                 └─ scripts/backup
                    ├─ Platte eingehängt? Repository lesbar?
                    ├─ grafana, prometheus anhalten (ca. 30 s)
@@ -26,7 +26,7 @@ Leck öffnen.
                    ├─ restic forget je Tag (7 täglich, 4 wöchentlich, 6 monatlich; sonntags prune)
                    └─ Metrik homepage_backup_*
 
-So 04:00        homepage-restore-test.timer
+So 03:15 UTC    homepage-restore-test.timer
                 └─ scripts/restore-test
                    ├─ restic check --read-data
                    ├─ scripts/restore latest /var/tmp/...   ◄── derselbe Code wie im Ernstfall
@@ -45,7 +45,7 @@ So 04:00        homepage-restore-test.timer
   lesbar), dedupliziert, mit Snapshots und eingebauter Integritätsprüfung.
 - **Container kurz anhalten** statt Snapshot-APIs: Eine SQLite-DB oder TSDB im
   laufenden Betrieb zu kopieren, kann ein inkonsistentes Backup ergeben. Eine
-  Lücke von etwa 30 s um 03:00 ist für einen Homeserver unkritisch, und die
+  Lücke von etwa 30 s in der Nacht ist für einen Homeserver unkritisch, und die
   Alarme (`ContainerAusgefallen` erst nach 2 min) schlagen nicht an. Ein
   `trap` startet die Container in jedem Fall wieder.
 - **Der Alertmanager läuft während des Backups weiter.** Er schreibt seine
@@ -156,7 +156,7 @@ Prometheus:
   [`scripts/smart`](../scripts/smart) `metrics`. Das Skript liest die Werte
   und schreibt sie als `smart.prom` in das Textfile-Verzeichnis des
   node-exporters (`/run/pi-metrics`).
-- `smart-selftest.timer` startet samstags um 04:00 einen langen Selbsttest
+- `smart-selftest.timer` startet samstags um 03:00 UTC einen langen Selbsttest
   (ca. 2,5 Stunden). Er läuft in der Platte selbst; das Ergebnis steht danach
   im Selbsttest-Log. Ein abgebrochener Test zählt nicht als Selbsttest, ein
   laufender schon.

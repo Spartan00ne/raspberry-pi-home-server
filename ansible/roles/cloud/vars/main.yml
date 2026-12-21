@@ -34,11 +34,13 @@ cloud_occ: [docker, exec, -u, www-data, nextcloud, php, occ]
 # Vorschaubilder nachts (nextcloud-previews.timer).
 cloud_apps_enabled: [files, photos, files_versions, files_trashbin, previewgenerator]
 
-# Werden ausgeschaltet, falls installiert. Office gibt es als office (im
+# Werden ausgeschaltet, falls installiert. weather_status und firstrunwizard
+# (Wetter im Profil, Begrüßungsdialog) braucht der Cloud-Speicher nicht.
+# Office gibt es als office (im
 # Image enthalten) und richdocuments (App Store). app_api: Externe Apps brauchen
 # einen Docker-Daemon, den es hier nicht gibt, ohne ihn warnt die
 # Admin-Übersicht.
-cloud_apps_disabled: [dashboard, spreed, office, richdocuments, calendar, contacts, activity, recommendations, app_api]
+cloud_apps_disabled: [dashboard, spreed, office, richdocuments, calendar, contacts, activity, recommendations, app_api, weather_status, firstrunwizard]
 
 # Einstellungen: app "system" für config.php (type wie bei occ
 # config:system:set --type), sonst die App-Konfiguration.
@@ -50,8 +52,10 @@ cloud_settings:
   - {app: system, key: memcache.locking, value: '\OC\Memcache\Redis'}
   # Hintergrundjobs über nextcloud-cron.timer statt bei Seitenaufrufen.
   - {app: core, key: backgroundjobs_mode, value: cron}
-  # Schwere Hintergrundjobs nur ab 01:00 UTC (4 Stunden lang).
-  - {app: system, key: maintenance_window_start, value: 1, type: integer}
+  # Schwere Hintergrundjobs nur 22:00 bis 02:00 UTC (Nextcloud rechnet nur in
+  # UTC, deshalb laufen alle Timer mit fester Uhrzeit in UTC). Danach das
+  # Backup um 02:15 UTC, Zeitplan in deploy/systemd/homepage-backup.timer.
+  - {app: system, key: maintenance_window_start, value: 22, type: integer}
   # Papierkorb: gelöschte Dateien mindestens und höchstens 30 Tage.
   - {app: system, key: trashbin_retention_obligation, value: "30, 30"}
   # Telefonnummern ohne Ländervorwahl gelten als deutsch.
@@ -64,3 +68,6 @@ cloud_settings:
   - {app: previewgenerator, key: squareSizes, value: "32 256"}
   - {app: previewgenerator, key: widthSizes, value: "256 384"}
   - {app: previewgenerator, key: heightSizes, value: "256"}
+  # Sonst erzeugt der Hintergrundjob der App die Bilder alle 5 Minuten über
+  # den Tag (nextcloud-cron.timer), statt nachts (empfohlen von der App).
+  - {app: previewgenerator, key: job_disabled, value: true, type: boolean}

@@ -8,4 +8,6 @@ Type=oneshot
 # Läuft der Stack nicht (keine Platte), überspringt systemd den Lauf ohne Fehler.
 # Der Containername steht in cloud/docker-compose.yml (dort die übrigen Fundorte).
 ExecCondition=/usr/bin/systemctl is-active --quiet cloud-speicher.service
+# Während des Backups pausiert Nextcloud (Zeitplan in homepage-backup.timer).
+ExecCondition=/bin/sh -c '! /usr/bin/systemctl is-active --quiet homepage-backup.service'
 ExecStart=/usr/bin/docker exec -u www-data nextcloud php -f /var/www/html/cron.php

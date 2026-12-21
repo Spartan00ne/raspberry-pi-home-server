@@ -21,13 +21,20 @@ def nextcloud_app_changes(app_list, enabled, disabled):
     return changes
 
 
+def _text(value):
+    """Wert, wie occ ihn als --value erwartet (Wahrheitswerte klein)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def nextcloud_config_changes(config_list, settings):
     """occ-Befehle für abweichende Einstellungen, je als Liste der Argumente.
 
     config_list ist die Ausgabe von "occ config:list --output=json", leer, wenn
     es Nextcloud noch nicht gibt (Check-Modus vor dem ersten Start). settings
     ist eine Liste von {app, key, value, type}, app "system" für config.php,
-    type (nur dort) wie bei "occ config:system:set --type".
+    type (optional) wie bei "occ config:system:set --type" bzw. config:app:set.
 
     Verglichen wird als Text: occ liefert App-Werte teils als Zahl, teils als
     Text, und die Rolle gibt beides an. Nicht gesetzte Werte fehlen in der
@@ -39,14 +46,16 @@ def nextcloud_config_changes(config_list, settings):
         app, key, value = setting["app"], setting["key"], setting["value"]
         if app == "system":
             current = config["system"].get(key)
-            command = ["config:system:set", key, f"--value={value}"]
-            if "type" in setting:
-                command.append(f"--type={setting['type']}")
+            command = ["config:system:set", key]
         else:
             current = config["apps"].get(app, {}).get(key)
-            command = ["config:app:set", app, key, f"--value={value}"]
-        if current is None or str(current) != str(value):
-            changes.append(command)
+            command = ["config:app:set", app, key]
+        if current is not None and _text(current) == _text(value):
+            continue
+        command.append(f"--value={_text(value)}")
+        if "type" in setting:
+            command.append(f"--type={setting['type']}")
+        changes.append(command)
     return changes
 
 

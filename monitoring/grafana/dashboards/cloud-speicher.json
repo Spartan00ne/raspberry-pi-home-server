@@ -886,7 +886,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "textMode": "value",
         "reduceOptions": {
           "calcs": [

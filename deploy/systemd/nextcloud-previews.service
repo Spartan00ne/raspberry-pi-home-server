@@ -8,6 +8,9 @@ Type=oneshot
 # Läuft der Stack nicht (keine Platte), überspringt systemd den Lauf ohne Fehler.
 # Der Containername steht in cloud/docker-compose.yml (dort die übrigen Fundorte).
 ExecCondition=/usr/bin/systemctl is-active --quiet cloud-speicher.service
-# nice im Container: Das Erzeugen läuft dort, nicht im docker-Client.
+# nice und timeout im Container: Das Erzeugen läuft dort, nicht im
+# docker-Client, den systemd beenden könnte. Nach 4 Stunden ist Schluss, damit
+# der Lauf nicht ins Backup reicht (Zeitplan in homepage-backup.timer). Der
+# Rest bleibt in der Warteschlange für die nächste Nacht.
 # Größen und Qualität: cloud_settings in ansible/roles/cloud/vars/main.yml.
-ExecStart=/usr/bin/docker exec -u www-data nextcloud nice -n 19 php occ preview:pre-generate
+ExecStart=/usr/bin/docker exec -u www-data nextcloud timeout 4h nice -n 19 php occ preview:pre-generate

@@ -78,6 +78,17 @@ class ConfigChanges(unittest.TestCase):
         settings = [{"app": "core", "key": "lastupdatedat", "value": "1797593952"}]
         self.assertEqual(nextcloud_config_changes(fixture("config-list.json"), settings), [])
 
+    def test_wahrheitswert_mit_typ(self):
+        # dav hasCustomDefaultContact steht als false in der Ausgabe.
+        settings = [
+            {"app": "dav", "key": "hasCustomDefaultContact", "value": False, "type": "boolean"},
+            {"app": "previewgenerator", "key": "job_disabled", "value": True, "type": "boolean"},
+        ]
+        changes = nextcloud_config_changes(fixture("config-list.json"), settings)
+        self.assertEqual(changes, [
+            ["config:app:set", "previewgenerator", "job_disabled", "--value=true", "--type=boolean"],
+        ])
+
     def test_ohne_nextcloud_wird_alles_gesetzt(self):
         settings = [
             {"app": "system", "key": "maintenance_window_start", "value": 1, "type": "integer"},
