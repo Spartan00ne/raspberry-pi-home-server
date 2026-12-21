@@ -41,6 +41,7 @@ check_namen() { tests/namen.py; }
 check_smart() { tests/smart/run; }
 check_backup() { tests/backup/run; }
 check_status() { tests/status/run; }
+check_nextcloud() { tests/nextcloud/run; }
 
 mapfile -t names < <(declare -F | sed -n 's/^declare -f check_//p' | grep -E -- "$pattern" || true)
 (( ${#names[@]} > 0 )) || { echo "Keine Prüfung passt auf: $pattern" >&2; exit 2; }

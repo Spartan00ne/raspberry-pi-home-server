@@ -1,0 +1,12 @@
+[Unit]
+Description=Cloud-Speicher: Vorschaubilder neuer Dateien erzeugen (Preview Generator)
+Documentation=file:///home/simeon/homepage/docs/cloud-speicher.md
+After=cloud-speicher.service
+
+[Service]
+Type=oneshot
+# Läuft der Stack nicht (keine Platte), überspringt systemd den Lauf ohne Fehler.
+ExecCondition=/usr/bin/systemctl is-active --quiet cloud-speicher.service
+# nice im Container: Das Erzeugen läuft dort, nicht im docker-Client.
+# Größen und Qualität: cloud_settings in ansible/roles/cloud/vars/main.yml.
+ExecStart=/usr/bin/docker exec -u www-data nextcloud nice -n 19 php occ preview:pre-generate

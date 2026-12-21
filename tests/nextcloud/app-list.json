@@ -1,0 +1,1 @@
+{"enabled":{"activity":"5.0.0-dev.0","app_api":"6.0.0","cloud_federation_api":"1.17.0","dashboard":"7.13.0","dav":"1.36.0","files":"2.5.0","files_trashbin":"1.23.0","files_versions":"1.26.0","photos":"6.0.0","recommendations":"6.0.0","settings":"1.16.0","viewer":"6.0.0"},"disabled":{"admin_audit":"1.23.0","encryption":"2.21.0","user_ldap":"1.24.0"}}

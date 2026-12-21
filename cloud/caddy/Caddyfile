@@ -29,7 +29,8 @@ cloud.koffler-online.de {
 
 	header Strict-Transport-Security "max-age=15552000"
 
-	# Kein Limit für die Größe der Anfrage und keine Zeitgrenze beim Lesen:
-	# Beides ist bei Caddy der Standard, große Uploads gehen also durch.
+	# Kein Limit für die Größe der Anfrage und keine Zeitgrenze beim Lesen
+	# oder beim Warten auf die Antwort: Das ist bei Caddy der Standard, große
+	# Uploads und lange Anfragen (Zusammensetzen der Stücke) gehen also durch.
 	reverse_proxy nextcloud:80
 }

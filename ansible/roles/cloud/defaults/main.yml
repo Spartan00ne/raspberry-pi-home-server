@@ -20,6 +20,11 @@ cloud_dir: "{{ app_dir }}/cloud"
 # systemd-Units aus dem Repo (Pfade relativ zur Repo-Wurzel)
 cloud_systemd_units:
   - deploy/systemd/cloud-speicher.service
+  - deploy/systemd/nextcloud-cron.service
+  - deploy/systemd/nextcloud-cron.timer
+  - deploy/systemd/nextcloud-previews.service
+  - deploy/systemd/nextcloud-previews.timer
+cloud_timers: "{{ cloud_systemd_units | map('basename') | select('match', '.*\\.timer$') | list }}"
 
 # false in der CI: Unit nur aktivieren, nichts anlegen oder starten (keine
 # Platte, kein Tailnet).

@@ -1,0 +1,10 @@
+[Unit]
+Description=Cloud-Speicher: Hintergrundjobs von Nextcloud (cron.php)
+Documentation=file:///home/simeon/homepage/docs/cloud-speicher.md
+After=cloud-speicher.service
+
+[Service]
+Type=oneshot
+# Läuft der Stack nicht (keine Platte), überspringt systemd den Lauf ohne Fehler.
+ExecCondition=/usr/bin/systemctl is-active --quiet cloud-speicher.service
+ExecStart=/usr/bin/docker exec -u www-data nextcloud php -f /var/www/html/cron.php

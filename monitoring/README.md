@@ -45,7 +45,7 @@ der Ansible-Rolle `smart`, siehe [Backup](../docs/backup.md#smart)).
 | Dashboard | Inhalt |
 |---|---|
 | [Raspberry Pi – Live-Monitoring](grafana/dashboards/raspberry-pi.json) | Startseite: CPU, RAM, Temperatur, Container, Website |
-| [Cloud-Speicher](grafana/dashboards/cloud-speicher.json) | Externe Platte `/mnt/data`: eingehängt, Füllstand, frei, lineare Prognose, wann sie voll ist (Trend der letzten 7 Tage), SMART (Sektoren, Selbsttest, Temperatur) |
+| [Cloud-Speicher](grafana/dashboards/cloud-speicher.json) | Externe Platte `/mnt/data`: eingehängt, Füllstand, frei, lineare Prognose, wann sie voll ist (Trend der letzten 7 Tage), SMART (Sektoren, Selbsttest, Temperatur), RAM der Container des Cloud-Speichers |
 
 ## Alarme
 

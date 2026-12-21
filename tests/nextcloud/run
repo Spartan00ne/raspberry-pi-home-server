@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Tests für das Filter-Plugin der Rolle cloud
+# (ansible/roles/cloud/filter_plugins/nextcloud.py). Herkunft der Testdaten:
+# README.md hier.
+set -euo pipefail
+cd "$(dirname "$0")"
+exec python3 -m unittest -v test_nextcloud

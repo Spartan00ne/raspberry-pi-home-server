@@ -164,6 +164,10 @@ jobs:
       - name: Tests von scripts/update-status
         run: tests/status/run
 
+      # Abgleich der occ-Ausgabe mit dem Sollzustand (tests/nextcloud/README.md).
+      - name: Tests des Nextcloud-Filters der Rolle cloud
+        run: tests/nextcloud/run
+
       # Container- und Secret-Namen und der Mountpunkt, die in mehreren Dateien stehen.
       - name: Feste Namen stimmen überein
         run: tests/namen.py

@@ -13,6 +13,10 @@
 # Verzeichnisse legt Ansible an (cloud_areas in ansible/roles/cloud). Docker
 # legt sie bewusst nicht an (create_host_path: false): Fehlt die Platte, startet
 # ein Container lieber gar nicht, als auf der SD-Karte neu anzufangen.
+#
+# Der Projektname steht auch im Dashboard Cloud-Speicher
+# (monitoring/grafana/dashboards/cloud-speicher.json, RAM des Stacks über das
+# Docker-Label com.docker.compose.project).
 name: cloud
 
 services:
@@ -68,6 +72,9 @@ services:
       TRUSTED_PROXIES: 172.30.1.0/24
       APACHE_DISABLE_REWRITE_IP: "1"
       REDIS_HOST: nextcloud-redis
+      # Große Dateien ohne Chunking (z. B. WebDAV-PUT vom Handy). Web und
+      # Clients laden in Stücken hoch, die Grenze gilt dann pro Stück.
+      PHP_UPLOAD_LIMIT: 16G
     secrets: [postgres_password, nextcloud_admin_password]
     volumes:
       # Code, Konfiguration und Apps
@@ -89,6 +96,17 @@ services:
     image: postgres:18.7-alpine
     container_name: nextcloud-db
     restart: unless-stopped
+    # Kleines Speicherbudget für den Pi 4 (Standard: 128 MB Puffer, 64 MB für
+    # Wartung). Eine Datenbank für einen Haushalt passt weitgehend hinein.
+    # effective_cache_size ist nur ein Hinweis für den Planer.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=256MB
     environment:
       POSTGRES_DB: nextcloud
       POSTGRES_USER: nextcloud
