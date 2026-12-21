@@ -34,10 +34,11 @@ cloud_occ: [docker, exec, -u, www-data, nextcloud, php, occ]
 # Vorschaubilder nachts (nextcloud-previews.timer).
 cloud_apps_enabled: [files, photos, files_versions, files_trashbin, previewgenerator]
 
-# Werden ausgeschaltet, falls installiert. app_api: Externe Apps brauchen
+# Werden ausgeschaltet, falls installiert. Office gibt es als office (im
+# Image enthalten) und richdocuments (App Store). app_api: Externe Apps brauchen
 # einen Docker-Daemon, den es hier nicht gibt, ohne ihn warnt die
 # Admin-Übersicht.
-cloud_apps_disabled: [dashboard, spreed, richdocuments, calendar, contacts, activity, recommendations, app_api]
+cloud_apps_disabled: [dashboard, spreed, office, richdocuments, calendar, contacts, activity, recommendations, app_api]
 
 # Einstellungen: app "system" für config.php (type wie bei occ
 # config:system:set --type), sonst die App-Konfiguration.

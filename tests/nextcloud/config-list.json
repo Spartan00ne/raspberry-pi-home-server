@@ -17,33 +17,330 @@
         "memcache.distributed": "\\OC\\Memcache\\Redis",
         "memcache.locking": "\\OC\\Memcache\\Redis",
         "redis": {
-            "host": "nextcloud-redis",
+            "host": "***REMOVED SENSITIVE VALUE***",
             "password": "***REMOVED SENSITIVE VALUE***",
             "port": 6379
         },
-        "trusted_proxies": "***REMOVED SENSITIVE VALUE***",
         "overwriteprotocol": "https",
         "overwrite.cli.url": "https://cloud.koffler-online.de",
+        "trusted_proxies": "***REMOVED SENSITIVE VALUE***",
+        "upgrade.disable-web": true,
         "passwordsalt": "***REMOVED SENSITIVE VALUE***",
+        "secret": "***REMOVED SENSITIVE VALUE***",
+        "trusted_domains": [
+            "localhost",
+            "cloud.koffler-online.de"
+        ],
         "datadirectory": "***REMOVED SENSITIVE VALUE***",
         "dbtype": "pgsql",
-        "version": "35.0.4.1",
-        "installed": true,
-        "maintenance_window_start": 1
+        "version": "35.0.4.3",
+        "instanceid": "***REMOVED SENSITIVE VALUE***",
+        "dbname": "***REMOVED SENSITIVE VALUE***",
+        "dbhost": "***REMOVED SENSITIVE VALUE***",
+        "dbtableprefix": "oc_",
+        "dbuser": "***REMOVED SENSITIVE VALUE***",
+        "dbpassword": "***REMOVED SENSITIVE VALUE***",
+        "installed": true
     },
     "apps": {
-        "core": {
-            "backgroundjobs_mode": "ajax",
-            "installedat": "1797600000.1234",
-            "vendor": "nextcloud"
-        },
-        "files_trashbin": {
+        "activity": {
+            "installed_version": "8.0.0",
             "enabled": "yes",
-            "installed_version": "1.23.0",
+            "types": "filesystem"
+        },
+        "app_api": {
+            "installed_version": "35.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "appstore": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "backgroundjob": {
+            "lastjob": "164570927877820416"
+        },
+        "bruteforcesettings": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "circles": {
+            "installed_version": "35.0.0",
+            "enabled": "yes",
+            "types": "filesystem,dav",
+            "loopback_tmp_scheme": "https"
+        },
+        "cloud_federation_api": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "filesystem"
+        },
+        "comments": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "logging"
+        },
+        "contactsinteraction": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "dav"
+        },
+        "core": {
+            "installedat": "1797593952.6554",
+            "lastupdatedat": 1797593952,
+            "vendor": "nextcloud",
+            "public_files": "files_sharing/public.php",
+            "lastcron": 1797599061,
+            "files_metadata": {
+                "photos-original_date_time": {
+                    "value": null,
+                    "type": "int",
+                    "etag": "",
+                    "indexed": true,
+                    "editPermission": 0
+                },
+                "photos-exif": {
+                    "value": null,
+                    "type": "array",
+                    "etag": "",
+                    "indexed": false,
+                    "editPermission": 0
+                },
+                "photos-ifd0": {
+                    "value": null,
+                    "type": "array",
+                    "etag": "",
+                    "indexed": false,
+                    "editPermission": 0
+                },
+                "photos-size": {
+                    "value": null,
+                    "type": "array",
+                    "etag": "",
+                    "indexed": false,
+                    "editPermission": 0
+                }
+            }
+        },
+        "dashboard": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "dav": {
+            "installed_version": "2.0.1",
+            "enabled": "yes",
+            "types": "filesystem",
+            "hasCustomDefaultContact": false
+        },
+        "federatedfilesharing": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "federation": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "authentication"
+        },
+        "files": {
+            "installed_version": "3.0.0",
+            "enabled": "yes",
+            "types": "filesystem"
+        },
+        "files_downloadlimit": {
+            "installed_version": "5.3.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "files_lock": {
+            "installed_version": "35.0.1",
+            "enabled": "yes",
             "types": "filesystem,dav"
         },
-        "preview": {
-            "jpeg_quality": "60"
+        "files_pdfviewer": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "files_reminders": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "files_sharing": {
+            "installed_version": "2.0.1",
+            "enabled": "yes",
+            "types": "filesystem"
+        },
+        "files_trashbin": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "filesystem,dav"
+        },
+        "files_versions": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "filesystem,dav"
+        },
+        "firstrunwizard": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "logreader": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": "logging"
+        },
+        "lookup_server_connector": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "authentication"
+        },
+        "nextcloud_announcements": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": "logging"
+        },
+        "notifications": {
+            "installed_version": "8.0.2",
+            "enabled": "yes",
+            "types": "logging",
+            "webpush_vapid_pubkey": "ersetzt",
+            "webpush_vapid_privkey": "***REMOVED SENSITIVE VALUE***"
+        },
+        "oauth2": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "authentication"
+        },
+        "office": {
+            "installed_version": "1.1.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "password_policy": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": "authentication"
+        },
+        "photos": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": "authentication,dav"
+        },
+        "privacy": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "profile": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "provisioning_api": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "prevent_group_restriction"
+        },
+        "recommendations": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "related_resources": {
+            "installed_version": "6.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "serverinfo": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "settings": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "sharebymail": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "filesystem"
+        },
+        "sharing": {
+            "installed_version": "1.0.5",
+            "enabled": "yes",
+            "types": ""
+        },
+        "support": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": "session"
+        },
+        "survey_client": {
+            "installed_version": "7.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "systemtags": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "logging"
+        },
+        "text": {
+            "installed_version": "9.0.3",
+            "enabled": "yes",
+            "types": "dav"
+        },
+        "theming": {
+            "installed_version": "3.0.0",
+            "enabled": "yes",
+            "types": "logging"
+        },
+        "twofactor_backupcodes": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "twofactor_totp": {
+            "installed_version": "17.1.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "updatenotification": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "user_status": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "viewer": {
+            "installed_version": "8.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "weather_status": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": ""
+        },
+        "webhook_listeners": {
+            "installed_version": "2.0.0",
+            "enabled": "yes",
+            "types": "filesystem"
+        },
+        "workflowengine": {
+            "installed_version": "3.0.0",
+            "enabled": "yes",
+            "types": "filesystem"
         }
     }
 }

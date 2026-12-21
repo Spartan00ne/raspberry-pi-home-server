@@ -2,8 +2,6 @@
 occ) mit dem Sollzustand und liefern die nötigen occ-Befehle.
 
 Tests: tests/nextcloud (Testdaten und ihre Herkunft in der README dort).
-Das Format der occ-Ausgabe ist eine Annahme: Die Testdaten sind abgeleitet,
-nicht am Pi mitgeschnitten.
 """
 
 import json
@@ -31,8 +29,9 @@ def nextcloud_config_changes(config_list, settings):
     ist eine Liste von {app, key, value, type}, app "system" für config.php,
     type (nur dort) wie bei "occ config:system:set --type".
 
-    Verglichen wird als Text: occ liefert App-Einstellungen (Annahme) als
-    Text, die Rolle gibt auch Zahlen an.
+    Verglichen wird als Text: occ liefert App-Werte teils als Zahl, teils als
+    Text, und die Rolle gibt beides an. Nicht gesetzte Werte fehlen in der
+    Ausgabe (z. B. backgroundjobs_mode vor dem ersten Setzen).
     """
     config = json.loads(config_list) if config_list else {"system": {}, "apps": {}}
     changes = []

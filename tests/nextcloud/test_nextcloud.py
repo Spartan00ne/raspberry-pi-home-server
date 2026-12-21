@@ -50,19 +50,21 @@ class ConfigChanges(unittest.TestCase):
     def test_gleiche_einstellungen_ergeben_nichts(self):
         settings = [
             {"app": "system", "key": "memcache.local", "value": "\\OC\\Memcache\\APCu"},
-            {"app": "system", "key": "maintenance_window_start", "value": 1, "type": "integer"},
+            {"app": "system", "key": "dbtype", "value": "pgsql"},
+            {"app": "core", "key": "vendor", "value": "nextcloud"},
         ]
         self.assertEqual(nextcloud_config_changes(fixture("config-list.json"), settings), [])
 
-    def test_zahl_wird_mit_typ_gesetzt(self):
-        settings = [{"app": "system", "key": "preview_max_x", "value": 2048, "type": "integer"}]
+    def test_fehlende_zahl_wird_mit_typ_gesetzt(self):
+        settings = [{"app": "system", "key": "maintenance_window_start", "value": 1, "type": "integer"}]
         changes = nextcloud_config_changes(fixture("config-list.json"), settings)
-        self.assertEqual(changes, [["config:system:set", "preview_max_x", "--value=2048", "--type=integer"]])
+        self.assertEqual(changes, [["config:system:set", "maintenance_window_start", "--value=1", "--type=integer"]])
 
     def test_app_einstellungen(self):
+        # backgroundjobs_mode fehlt in der Ausgabe, solange es nicht gesetzt ist.
         settings = [
             {"app": "core", "key": "backgroundjobs_mode", "value": "cron"},
-            {"app": "core", "key": "vendor", "value": "nextcloud"},
+            {"app": "files_trashbin", "key": "enabled", "value": "yes"},
             {"app": "previewgenerator", "key": "squareSizes", "value": "32 256"},
         ]
         changes = nextcloud_config_changes(fixture("config-list.json"), settings)
@@ -71,9 +73,9 @@ class ConfigChanges(unittest.TestCase):
             ["config:app:set", "previewgenerator", "squareSizes", "--value=32 256"],
         ])
 
-
-    def test_zahl_gleicht_text_aus_occ(self):
-        settings = [{"app": "preview", "key": "jpeg_quality", "value": 60}]
+    def test_zahl_aus_occ_gleicht_text(self):
+        # occ liefert manche App-Werte als Zahl (core lastupdatedat).
+        settings = [{"app": "core", "key": "lastupdatedat", "value": "1797593952"}]
         self.assertEqual(nextcloud_config_changes(fixture("config-list.json"), settings), [])
 
     def test_ohne_nextcloud_wird_alles_gesetzt(self):

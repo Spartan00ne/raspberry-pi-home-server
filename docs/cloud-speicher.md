@@ -142,7 +142,7 @@ der Oberfläche setzt der nächste Lauf zurück, sofern sie dort steht.
 
 | Thema | Umsetzung |
 |---|---|
-| Apps | An: Dateien, Fotos, Versionen, Papierkorb, Preview Generator. Aus: Dashboard, Talk, Office, Kalender, Kontakte, Aktivität, Empfehlungen, AppAPI |
+| Apps | An: Dateien, Fotos, Versionen, Papierkorb, Preview Generator. Aus: Dashboard, Talk, Office (`office`, `richdocuments`), Kalender, Kontakte, Aktivität, Empfehlungen, AppAPI |
 | Caches | APCu (`memcache.local`), Redis für verteilten Cache und Sperren |
 | Hintergrundjobs | System-Cron: [`nextcloud-cron.timer`](../deploy/systemd/nextcloud-cron.timer) alle 5 Minuten, schwere Jobs ab 01:00 UTC (`maintenance_window_start`) |
 | Vorschaubilder | [`nextcloud-previews.timer`](../deploy/systemd/nextcloud-previews.timer) um 01:30 (`preview:pre-generate`), höchstens 2048 Pixel, JPEG-Qualität 60 |
