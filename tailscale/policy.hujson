@@ -39,6 +39,14 @@
 			"dst": ["tag:backup-target"],
 			"ip":  ["tcp:8000"],
 		},
+		// Der PC mit dem Backup-Ziel ist auch mein Arbeitsrechner. Er erreicht
+		// den Cloud-Speicher im Browser und mit dem Desktop-Client, aber nur
+		// über HTTPS, kein SSH auf den Pi.
+		{
+			"src": ["tag:backup-target"],
+			"dst": ["tag:cloud"],
+			"ip":  ["tcp:443"],
+		},
 		// Sonst erreichen tag:cloud und tag:backup-target nichts.
 	],
 
@@ -70,9 +78,16 @@
 			],
 		},
 		{
-			// Das Backup-Ziel erreicht nichts, auch den Pi nicht.
+			// Das Backup-Ziel erreicht den Cloud-Speicher über HTTPS (nur TCP).
+			"src":    "tag:backup-target",
+			"proto":  "tcp",
+			"accept": ["tag:cloud:443"],
+		},
+		{
+			// Sonst erreicht es nichts: kein SSH oder anderer Port auf dem Pi,
+			// und sich selbst nicht.
 			"src":  "tag:backup-target",
-			"deny": ["tag:cloud:22", "tag:cloud:443", "tag:backup-target:8000"],
+			"deny": ["tag:cloud:22", "tag:cloud:80", "tag:cloud:8080", "tag:backup-target:8000"],
 		},
 	],
 }
