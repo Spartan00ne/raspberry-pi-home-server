@@ -45,6 +45,6 @@ BACKUP_LIMIT_UPLOAD=1250
 # Metriken für den node_exporter (Datei ohne .prom, Präfix). Die Namen stehen
 # auch im Alarm BackupKopieVeraltet (monitoring/prometheus/rules/alerts.yml,
 # Gruppe backup), im Dashboard Cloud-Speicher und die Datei in
-# backup_metrics_files der Rolle backup.
+# backup_metrics_files (ansible/roles/backup/vars/main.yml).
 BACKUP_METRICS_FILE=backup-kopie
 BACKUP_METRICS_PREFIX=cloud_backup_kopie

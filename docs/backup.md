@@ -116,6 +116,11 @@ So 13:00 (PC)      geplante Aufgabe Backup-Ziel-Ausduennen (windows/backup-ziel.
   prüft nur den Port des rest-servers, bevor es irgendetwas anfasst. restic
   selbst würde bei einem ausgeschalteten Ziel minutenlang wiederholen. Ist der
   PC aus, endet der Lauf ohne Fehler und ohne Metrik.
+- **Unlesbare Einzeldateien sind kein Fehlschlag:** restic endet mit Exit 3,
+  wenn es den Snapshot angelegt hat, aber einzelne Dateien nicht lesen
+  konnte. Im laufenden Betrieb verschwinden Dateien (Teile eines Uploads,
+  Caches). Das Skript zählt das als Backup-Kopie und schreibt eine Warnung
+  ins Log.
 - **Kein Alarm auf einen einzelnen Fehlschlag:** Geht der PC während des
   Uploads aus, scheitert der Lauf, und der nächste holt ihn eine Stunde später
   nach. Die schon hochgeladenen Daten nutzt restic dabei wieder. Erst wenn die
@@ -160,7 +165,8 @@ sudo systemctl start cloud-backup-kopie.service       # Versuch jetzt (nur wenn 
 cat /var/lib/homepage-backup/backup-kopie.prom        # letzter Erfolg, Dauer
 
 # Backup-Kopie jetzt, auch wenn die letzte jünger als 24 h ist (z. B. vor
-# einem Update). Läuft gerade der Timer, wartet es auf dessen Ende.
+# einem Update). Läuft gerade der Timer, wartet es auf dessen Ende. Ist der PC
+# aus, scheitert es (Exit ungleich 0).
 sudo ~/homepage/scripts/backup-kopie --jetzt
 
 # Snapshots am Backup-Ziel (PC muss an sein)

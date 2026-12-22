@@ -1,0 +1,14 @@
+# Konstanten der Rolle backup. Sie stehen fest in anderen Dateien und dürfen
+# deshalb nicht per Inventory überschrieben werden (vars statt defaults).
+
+# Repository der Backup-Kopie am Backup-Ziel. Der Port steht auch in
+# tailscale/policy.hujson (dort die übrigen Fundorte), der Name des
+# Repositorys auch in windows/backup-ziel.ps1 ($CloudRepository).
+backup_cloud_repository: "rest:http://{{ backup_target_ip }}:8000/cloud-speicher"
+
+# Metrikdateien (*_METRICS_FILE in scripts/backup-profiles/), die nach einem
+# Neustart aus /var/lib/homepage-backup zurückkommen.
+backup_metrics_files:
+  - backup
+  - restore-test
+  - backup-kopie

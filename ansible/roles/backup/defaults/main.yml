@@ -35,11 +35,9 @@ backup_profiles:
 
 # Backup-Ziel: rest-server auf dem Windows-PC (windows/backup-ziel.ps1,
 # docs/backup-ziel.md). Der Pi spricht ihn über die Tailscale-IP an, nicht
-# über MagicDNS (--accept-dns=false). Der Port steht auch im Skript ($Port)
-# und in tailscale/policy.hujson, der Name des Repositorys auch im Skript
-# ($CloudRepository).
+# über MagicDNS (--accept-dns=false). Repository: backup_cloud_repository in
+# vars/main.yml.
 # backup_target_ip: 100.x.y.z    (Pflicht, aus der Inventory)
-backup_cloud_repository: "rest:http://{{ backup_target_ip }}:8000/cloud-speicher"
 # Passwort des Repositorys am Backup-Ziel (Pflicht, aus dem Vault). Liegt auch
 # auf dem PC, der damit ausdünnt.
 # backup_cloud_password: ...
@@ -55,12 +53,5 @@ backup_systemd_units:
   - deploy/systemd/homepage-restore-test.timer
   - deploy/systemd/cloud-backup-kopie.service
   - deploy/systemd/cloud-backup-kopie.timer
-
-# Metrikdateien (*_METRICS_FILE in scripts/backup-profiles/), die nach einem
-# Neustart aus /var/lib/homepage-backup zurückkommen.
-backup_metrics_files:
-  - backup
-  - restore-test
-  - backup-kopie
 
 backup_timers: "{{ backup_systemd_units | map('basename') | select('match', '.*\\.timer$') | list }}"

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Ersatz für restic: schreibt den Aufruf nach FAKE_LOG (falls gesetzt),
-# Exit-Code aus FAKE_RESTIC_RC.
+# Ersatz für restic: schreibt den Aufruf nach FAKE_LOG (falls gesetzt).
+# Exit-Code aus FAKE_RESTIC_RC, für "restic backup" aus FAKE_RESTIC_BACKUP_RC.
 [[ -n "${FAKE_LOG:-}" ]] && echo "restic $*" >> "$FAKE_LOG"
+if [[ "${1:-}" == backup && -n "${FAKE_RESTIC_BACKUP_RC:-}" ]]; then
+  exit "$FAKE_RESTIC_BACKUP_RC"
+fi
 exit "${FAKE_RESTIC_RC:-0}"

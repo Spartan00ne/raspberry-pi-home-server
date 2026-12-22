@@ -82,7 +82,7 @@ $Pinned = @{
 
 # --- Feste Namen ---------------------------------------------------------------
 $Tag = 'tag:backup-target'                 # tagOwners in tailscale/policy.hujson
-$Port = 8000                               # Regel für tag:cloud in tailscale/policy.hujson
+$Port = 8000                               # Fundorte bei der Regel für tag:cloud in tailscale/policy.hujson
 $TailnetRange = '100.64.0.0/10'            # Adressbereich der Tailscale-Geräte
 $ServiceName = 'rest-server'
 $ServiceAccount = "NT SERVICE\$ServiceName"
@@ -96,7 +96,7 @@ $RestServerExe = Join-Path $InstallDir 'rest-server.exe'
 $WrapperExe = Join-Path $InstallDir 'rest-server-dienst.exe'
 $WrapperXml = Join-Path $InstallDir 'rest-server-dienst.xml'   # WinSW liest <exe-Name>.xml
 # Ausdünnen: Repository der Backup-Kopie (backup_cloud_repository in
-# ansible/roles/backup/defaults/main.yml), Passwort und Log nur für
+# ansible/roles/backup/vars/main.yml), Passwort und Log nur für
 # Administratoren und SYSTEM, nicht für das Dienstkonto.
 $CloudRepository = 'cloud-speicher'
 $TaskDir = Join-Path $env:ProgramData 'Backup-Ziel-Aufgaben'
@@ -208,9 +208,9 @@ function Wait-TailscaleService {
 }
 
 # Verzeichnis nur für Administratoren, SYSTEM und das Dienstkonto (mit
-# -AdminsOnly ohne das Dienstkonto), ohne geerbte Rechte. Vergleicht die
+# -WithoutService ohne das Dienstkonto), ohne geerbte Rechte. Vergleicht die
 # Regeln einzeln, damit ein zweiter Lauf nichts ändert.
-function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label, [switch] $AdminsOnly) {
+function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label, [switch] $WithoutService) {
     $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
     $none = [Security.AccessControl.PropagationFlags]::None
     $allow = [Security.AccessControl.AccessControlType]::Allow
@@ -219,7 +219,7 @@ function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label, [switch] 
         @((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'FullControl')        # SYSTEM
     )
     $who = 'nur Administratoren, SYSTEM'
-    if (-not $AdminsOnly) {
+    if (-not $WithoutService) {
         $serviceSid = (New-Object Security.Principal.NTAccount $ServiceAccount).Translate([Security.Principal.SecurityIdentifier])
         $rules += , @($serviceSid, 'Modify, Synchronize')
         $who += ", $ServiceAccount"
@@ -517,7 +517,7 @@ Install-TextFile -Path (Join-Path $Repository 'LIESMICH.txt') -Content $readme -
 # (pre-restore, später der Marker pc-check-ok) werden getrennt ausgedünnt.
 
 Install-Directory $TaskDir 'Ausdünnen (Passwort, Log)'
-Grant-ServiceDirectoryAccess $TaskDir 'Ausdünnen (Passwort, Log)' -AdminsOnly
+Grant-ServiceDirectoryAccess $TaskDir 'Ausdünnen (Passwort, Log)' -WithoutService
 
 if (Test-Path -LiteralPath $PasswordFile -PathType Leaf) {
     Write-Unchanged 'Repository-Passwort der Backup-Kopie'
@@ -539,14 +539,14 @@ else {
     Add-Change "Repository-Passwort der Backup-Kopie ($PasswordFile)"
 }
 
-$q = { param($s) "'" + ($s -replace "'", "''") + "'" }
+$quote = { param($s) "'" + ($s -replace "'", "''") + "'" }
 $pruneContent = @"
 # Erzeugt von windows/backup-ziel.ps1, Änderungen von Hand gehen verloren.
 # Dünnt die Snapshots der Backup-Kopie aus. Gestartet von der geplanten
 # Aufgabe $PruneTaskName (als SYSTEM). Siehe docs/backup-ziel.md.
 `$ErrorActionPreference = 'Continue'   # Meldungen von restic auf stderr sind kein Abbruch
-`$repo = $(& $q (Join-Path $Repository $CloudRepository))
-`$log = $(& $q (Join-Path $TaskDir 'ausduennen.log'))
+`$repo = $(& $quote (Join-Path $Repository $CloudRepository))
+`$log = $(& $quote (Join-Path $TaskDir 'ausduennen.log'))
 function Write-Log([string] `$Message) {
     Add-Content -LiteralPath `$log -Value "`$(Get-Date -Format s) `$Message" -Encoding UTF8
 }
@@ -558,10 +558,10 @@ if (-not (Test-Path -LiteralPath (Join-Path `$repo 'config'))) {
     exit 0
 }
 `$env:RESTIC_REPOSITORY = `$repo
-`$env:RESTIC_PASSWORD_FILE = $(& $q $PasswordFile)
+`$env:RESTIC_PASSWORD_FILE = $(& $quote $PasswordFile)
 Write-Log 'Beginn'
 # --retry-lock: Läuft gerade eine Backup-Kopie vom Pi, warten statt scheitern.
-& $(& $q $ResticExe) --no-cache --retry-lock 1h forget --group-by host,paths,tags ``
+& $(& $quote $ResticExe) --no-cache --retry-lock 1h forget --group-by host,paths,tags ``
     --keep-daily 7 --keep-weekly 4 --keep-monthly 24 --prune 2>&1 | ForEach-Object { Write-Log "`$_" }
 `$rc = `$LASTEXITCODE
 Write-Log "Ende, Exit-Code `$rc"
