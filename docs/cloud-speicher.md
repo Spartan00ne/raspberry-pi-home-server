@@ -64,6 +64,12 @@ offizielle Caddy-Image hat das Plugin nicht, deshalb baut die CI ein eigenes.
   Umgebungsvariablen für den Caddyfile, damit es nicht in `docker inspect` steht.
 - Caddy verlängert 30 Tage vor Ablauf. Zertifikate und ACME-Konto liegen auf
   der Platte (`/mnt/data/cloud/caddy`) und überleben jeden Neustart.
+- Den HSTS-Header setzt Caddy (`Strict-Transport-Security`, 180 Tage).
+  Nextcloud prüft ihn in der Admin-Übersicht, indem es sich selbst unter
+  seinem Namen aufruft. Die Tailscale-IP erreicht der Container nicht, deshalb
+  führt `extra_hosts` den Namen dort direkt zu Caddy (feste IP
+  `172.30.1.254`). `localhost` steht nicht in `trusted_domains`, sonst
+  prüfte Nextcloud an Caddy vorbei und meldete fälschlich fehlendes HSTS.
 - Der Name steht in den öffentlichen Certificate-Transparency-Logs. Das ist
   in Ordnung, erreichbar ist er trotzdem nur im Tailnet.
 

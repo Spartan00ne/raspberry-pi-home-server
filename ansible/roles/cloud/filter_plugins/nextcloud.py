@@ -28,6 +28,22 @@ def _text(value):
     return str(value)
 
 
+def _list_changes(key, current, value):
+    """Liste in config.php Eintrag für Eintrag: occ setzt keine ganze Liste.
+
+    Erst überschreiben, dann überzählige Einträge von hinten löschen, damit die
+    Liste nie leer ist (bei trusted_domains wiese Nextcloud sonst kurz jede
+    Anfrage ab).
+    """
+    changes = [
+        ["config:system:set", key, str(i), f"--value={item}"]
+        for i, item in enumerate(value)
+        if i >= len(current) or current[i] != item
+    ]
+    changes += [["config:system:delete", key, str(i)] for i in range(len(current) - 1, len(value) - 1, -1)]
+    return changes
+
+
 def nextcloud_config_changes(config_list, settings):
     """occ-Befehle für abweichende Einstellungen, je als Liste der Argumente.
 
@@ -35,6 +51,7 @@ def nextcloud_config_changes(config_list, settings):
     es Nextcloud noch nicht gibt (Check-Modus vor dem ersten Start). settings
     ist eine Liste von {app, key, value, type}, app "system" für config.php,
     type (optional) wie bei "occ config:system:set --type" bzw. config:app:set.
+    Ein Wert in config.php darf auch eine Liste von Texten sein.
 
     Verglichen wird als Text: occ liefert App-Werte teils als Zahl, teils als
     Text, und die Rolle gibt beides an. Nicht gesetzte Werte fehlen in der
@@ -51,6 +68,9 @@ def nextcloud_config_changes(config_list, settings):
             current = config["apps"].get(app, {}).get(key)
             command = ["config:app:set", app, key]
         if current is not None and _text(current) == _text(value):
+            continue
+        if isinstance(value, list):
+            changes += _list_changes(key, current if isinstance(current, list) else [], value)
             continue
         command.append(f"--value={_text(value)}")
         if "type" in setting:

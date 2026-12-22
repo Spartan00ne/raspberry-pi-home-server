@@ -14,7 +14,7 @@
 }
 
 # Der Name steht auch in cloud/docker-compose.yml (NEXTCLOUD_TRUSTED_DOMAINS,
-# OVERWRITECLIURL), in monitoring/prometheus/prometheus.yml (Job cloud), in
+# OVERWRITECLIURL, extra_hosts), in monitoring/prometheus/prometheus.yml (Job cloud), in
 # den Tests monitoring/prometheus/tests/alerts_test.yml, in
 # ansible/roles/cloud/vars/main.yml (cloud_domain) und in der Doku
 # (docs/cloud-speicher.md, README.md).
