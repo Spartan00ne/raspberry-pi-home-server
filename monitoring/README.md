@@ -78,6 +78,7 @@ Definiert in [`prometheus/rules/alerts.yml`](prometheus/rules/alerts.yml):
 | DeploymentVeraltet | `homepage-deploy.timer` prüft nicht mehr (15 min) | warning |
 | BackupFehlgeschlagen | Letztes Backup fehlgeschlagen ([Backup](../docs/backup.md)) | warning |
 | BackupVeraltet | Seit über 26 h kein erfolgreiches Backup | warning |
+| BackupKopieVeraltet | Seit über 3 Tagen keine Backup-Kopie des Cloud-Speichers am Backup-Ziel, oder noch nie (1 h). Ein einzelner Fehlschlag alarmiert nicht, der PC ist oft aus ([Backup-Kopie](../docs/backup.md#backup-kopie-des-cloud-speichers)) | warning |
 | RestoreTestFehlgeschlagen | Letzter Restore-Test fehlgeschlagen | warning |
 | RestoreTestVeraltet | Seit über 8 Tagen kein erfolgreicher Restore-Test | warning |
 

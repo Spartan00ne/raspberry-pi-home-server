@@ -16,12 +16,16 @@ restic ──── Tailnet, nur tcp:8000 ────► rest-server --append-o
                                         │  Dienst "rest-server" (WinSW),
                                         │  Konto NT SERVICE\rest-server,
                                         │  lauscht nur auf <Tailscale-IP>:8000
-                                        └─ E:\Backup-Ziel\<Repository>
+                                        └─ E:\Backup-Ziel\cloud-speicher
                                            (externe Platte, eigenes Verzeichnis)
+                                           ▲
+                                        geplante Aufgabe Backup-Ziel-Ausduennen
+                                        (SYSTEM, lokal, ohne rest-server)
 ```
 
-Was noch folgt: die tägliche Backup-Kopie vom Pi (#29), Restore und
-Restore-Test (#30), die monatliche Prüfung und das Ausdünnen auf dem PC (#31).
+Die tägliche Backup-Kopie vom Pi beschreibt
+[backup.md](backup.md#backup-kopie-des-cloud-speichers). Was noch folgt:
+Restore und Restore-Test (#30), die monatliche Prüfung auf dem PC (#31).
 
 ## Schutzschichten
 
@@ -31,7 +35,7 @@ Restore-Test (#30), die monatliche Prüfung und das Ausdünnen auf dem PC (#31).
 | rest-server nur an die Tailscale-IP gebunden | Aus dem LAN des PCs ist er nicht erreichbar, auch wenn die Firewall falsch steht. |
 | Windows-Firewall-Regel `Backup-Ziel-rest-server` | Eingehend nur TCP 8000 auf der Tailscale-IP, nur aus `100.64.0.0/10`, nur für `rest-server.exe`. |
 | `--append-only` | Der Pi kann nichts löschen oder überschreiben, also auch kein `forget` und kein `prune`. |
-| restic-Verschlüsselung | Eine gestohlene Platte gibt nichts preis. Das Passwort hat nur der Pi (Vault), später der PC für die Prüfung (#31). |
+| restic-Verschlüsselung | Eine gestohlene Platte gibt nichts preis. Das Passwort hat der Pi (Vault) und der PC zum Ausdünnen, dort nur für Administratoren und SYSTEM lesbar, nicht für das Dienstkonto. |
 | Eigenes virtuelles Dienstkonto | rest-server darf nur in sein Verzeichnis und seine Logs schreiben. Beide (`E:\Backup-Ziel`, `C:\ProgramData\Backup-Ziel`) sind nur für Administratoren, SYSTEM und dieses Konto zugänglich. |
 
 ## Entscheidungen
@@ -96,8 +100,10 @@ Zugriffsrechte setzen, das Skript warnt dann).
    powershell -ExecutionPolicy Bypass -File $env:TEMP\backup-ziel.ps1 -Repository E:\Backup-Ziel
    ```
 
-   Beim ersten Lauf fragt es nach dem Auth-Key. Am Ende stehen die
-   Repository-URL für den Pi und die Zahl der Änderungen.
+   Beim ersten Lauf fragt es nach dem Auth-Key und nach dem Passwort des
+   Repositorys `cloud-speicher` (`vault_restic_cloud_password`, im Controller
+   `cd ansible && ansible-vault view inventory/group_vars/pi/vault.yml`). Am
+   Ende stehen die Repository-URL für den Pi und die Zahl der Änderungen.
 6. **Zweiter Lauf** mit demselben Befehl: Er muss mit `Änderungen: 0` enden.
 
 Jede Zeile der Ausgabe beginnt mit `ok:` (stimmt schon) oder `geändert:`. Der
@@ -161,7 +167,7 @@ Das Test-Repository kann nur der PC selbst löschen:
 
 | Was | Wo |
 |---|---|
-| Programme | `C:\Program Files\Backup-Ziel\` (restic, rest-server, WinSW samt `rest-server-dienst.xml`) |
+| Programme | `C:\Program Files\Backup-Ziel\` (restic, rest-server, WinSW samt `rest-server-dienst.xml`, `ausduennen.ps1`) |
 | Logs | `C:\ProgramData\Backup-Ziel\logs\`: `rest-server-dienst.out.log` (jede Anfrage), `rest-server-dienst.err.log`, `rest-server-dienst.wrapper.log` (WinSW benennt sie nach seiner exe), je 5 × 10 MB |
 | Repositorys | das Verzeichnis aus `-Repository`, z. B. `E:\Backup-Ziel\` |
 
@@ -172,7 +178,45 @@ Get-Content C:\ProgramData\Backup-Ziel\logs\rest-server-dienst.err.log -Tail 20
 ```
 
 Der PC darf aus sein: Der Pi versucht es stündlich und sichert, sobald der PC
-erreichbar ist (#29). Erst nach 3 Tagen ohne Backup-Kopie kommt ein Alarm.
+erreichbar ist. Erst nach 3 Tagen ohne Backup-Kopie kommt ein Alarm
+([backup.md](backup.md#backup-kopie-des-cloud-speichers)).
+
+### Ausdünnen
+
+Der Pi kann am Backup-Ziel nichts löschen, deshalb dünnt der PC selbst aus.
+Die geplante Aufgabe `Backup-Ziel-Ausduennen` läuft sonntags um 13:00
+Ortszeit als SYSTEM. War der PC da aus, läuft sie beim nächsten Start. Sie
+startet `C:\Program Files\Backup-Ziel\ausduennen.ps1` (erzeugt vom
+Einrichtungsskript), und das ruft restic direkt auf dem Verzeichnis auf, nicht
+über rest-server:
+
+```text
+restic forget --group-by host,paths,tags --keep-daily 7 --keep-weekly 4 --keep-monthly 24 --prune
+```
+
+- **Getrennt nach Tag:** `--group-by host,paths,tags` dünnt Snapshots mit
+  verschiedenen Tags getrennt aus. Ein `pre-restore`-Snapshot (#30) oder der
+  Marker `pc-check-ok` (#31) verdrängt also nie die regulären Snapshots (`auto`).
+- **Läuft gerade eine Backup-Kopie**, wartet restic bis zu einer Stunde auf
+  die Sperre (`--retry-lock`), statt sofort zu scheitern.
+- Neue Dateien legt restic als SYSTEM an. Sie erben die Rechte von
+  `E:\Backup-Ziel`, rest-server kann sie also weiter lesen.
+- Gibt es das Repository noch nicht, endet die Aufgabe ohne Fehler.
+
+| Was | Wo |
+|---|---|
+| Passwort, Log (`ausduennen.log`, ab 5 MB rotiert) | `C:\ProgramData\Backup-Ziel-Aufgaben\`, nur Administratoren und SYSTEM |
+| Skript | `C:\Program Files\Backup-Ziel\ausduennen.ps1` |
+
+```powershell
+Get-ScheduledTask Backup-Ziel-Ausduennen | Get-ScheduledTaskInfo   # LastRunTime, LastTaskResult (0 = ok)
+Start-ScheduledTask Backup-Ziel-Ausduennen                          # jetzt ausdünnen
+Get-Content C:\ProgramData\Backup-Ziel-Aufgaben\ausduennen.log -Tail 30
+```
+
+Ändert sich das Passwort im Vault, die Datei
+`C:\ProgramData\Backup-Ziel-Aufgaben\cloud-speicher.password` löschen und das
+Skript erneut starten. Es fragt dann wieder.
 
 **Nach einer Neuinstallation von Windows:** Einrichten ab Schritt 2 wiederholen.
 Das alte Gerät vorher in der Admin-Konsole entfernen. Der PC bekommt dabei eine
@@ -205,8 +249,9 @@ Dateien und startet ihn wieder.
 ```powershell
 Stop-Service rest-server
 & "$env:ProgramFiles\Backup-Ziel\rest-server-dienst.exe" uninstall
+Unregister-ScheduledTask -TaskName Backup-Ziel-Ausduennen -Confirm:$false
 Remove-NetFirewallRule -Name Backup-Ziel-rest-server
-Remove-Item -Recurse "$env:ProgramFiles\Backup-Ziel", "$env:ProgramData\Backup-Ziel"
+Remove-Item -Recurse "$env:ProgramFiles\Backup-Ziel", "$env:ProgramData\Backup-Ziel", "$env:ProgramData\Backup-Ziel-Aufgaben"
 & "$env:ProgramFiles\Tailscale\tailscale.exe" logout   # dann das Gerät in der Admin-Konsole entfernen
 ```
 

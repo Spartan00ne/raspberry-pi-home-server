@@ -9,6 +9,8 @@ Description=Tägliches Backup des Zustands um 02:15 UTC
 #                ansible/roles/cloud/vars/main.yml)
 #   22:00        nextcloud-previews.timer, höchstens 4 Stunden
 #   02:15        Backup (hier), währenddessen setzt nextcloud-cron.service aus
+#   *:45         cloud-backup-kopie.timer, stündlich, sichert einmal am Tag,
+#                sobald der PC erreichbar ist (Wartungsmodus nur für den Dump)
 #   03:00 Sa     smart-selftest.timer (monitoring/systemd)
 #   03:15 So     homepage-restore-test.timer
 OnCalendar=*-*-* 02:15:00 UTC

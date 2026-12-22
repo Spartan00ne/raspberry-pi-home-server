@@ -1,0 +1,12 @@
+[Unit]
+Description=Stündlicher Versuch der Backup-Kopie des Cloud-Speichers
+
+[Timer]
+# Der PC des Backup-Ziels ist oft aus: jede Stunde versuchen, das Skript
+# sichert nur, wenn die letzte Backup-Kopie älter als 24 h ist. Minute 45,
+# damit der Dump nicht mit dem Monitoring-Backup um 02:15 UTC zusammenfällt
+# (Zeitplan der Nacht in homepage-backup.timer).
+OnCalendar=*-*-* *:45:00 UTC
+
+[Install]
+WantedBy=timers.target

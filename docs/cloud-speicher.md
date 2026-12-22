@@ -173,6 +173,13 @@ Den RAM des Stacks zeigt das Dashboard Cloud-Speicher (cAdvisor, alle
 Container des Compose-Projekts `cloud`). Im Leerlauf sind etwa 300–500 MB
 erwartet.
 
+## Backup-Kopie
+
+Täglich liegt eine Backup-Kopie am Backup-Ziel außer Haus: Datenbank-Dump
+(im Wartungsmodus, Sekunden), `nextcloud/` und die Dateien der Benutzer ohne
+Vorschaubilder. Ablauf, Alarm und Betrieb:
+[backup.md](backup.md#backup-kopie-des-cloud-speichers).
+
 ## Benutzer
 
 | Zugang | Zweck | Angelegt von |

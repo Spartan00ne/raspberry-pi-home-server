@@ -19,7 +19,7 @@ einzelnen Härtungen bewirken und warum, steht in [`server-setup.md`](server-set
 | `docker` | Docker aus dem offiziellen Repository, GPG-Schlüssel per SHA-256 gepinnt |
 | `app` | Deploy-Key, Repo-Klon, Secrets, `.env`, systemd-Units und Timer, Erststart |
 | `cloud` | Cloud-Speicher: Verzeichnisse auf der Platte, Secrets, `cloud/.env`, `cloud-speicher.service`, Benutzer ([`cloud-speicher.md`](cloud-speicher.md)) |
-| `backup` | restic, Repository-Zugang, Timer für Backup und Restore-Test ([`backup.md`](backup.md)) |
+| `backup` | restic, Repository-Zugang, Timer für Backup, Restore-Test und Backup-Kopie ([`backup.md`](backup.md)) |
 | `smart` | smartmontools, Timer für SMART-Werte und wöchentlichen Selbsttest der Platte ([`backup.md`](backup.md#smart)) |
 
 Jede Rolle hat ein gleichnamiges Tag (`--tags ssh`).

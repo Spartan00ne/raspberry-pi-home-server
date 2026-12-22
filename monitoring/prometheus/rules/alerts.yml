@@ -282,9 +282,23 @@ groups:
           description: "homepage-deploy.timer hat seit über 15 Minuten nicht geprüft. Prüfen mit: systemctl status homepage-deploy.timer"
 
   # Metrikpräfixe homepage_backup und homepage_restore_test aus dem Profil
-  # monitoring (scripts/backup-profiles/monitoring, *_METRICS_PREFIX).
+  # monitoring, cloud_backup_kopie aus dem Profil cloud
+  # (scripts/backup-profiles/, *_METRICS_PREFIX).
   - name: backup
     rules:
+      # Backup-Kopie des Cloud-Speichers am Backup-Ziel (ADR 0003). Der PC ist
+      # oft aus, und ein abgebrochener Lauf holt sich in der nächsten Stunde
+      # nach. Deshalb kein Alarm auf einen einzelnen Fehlschlag, nur auf das
+      # Alter. absent(): Nach einem Neuaufbau meldet sich der Alarm, bis die
+      # erste Backup-Kopie da ist.
+      - alert: BackupKopieVeraltet
+        expr: time() - cloud_backup_kopie_last_success_timestamp_seconds > 3 * 86400 or absent(cloud_backup_kopie_last_success_timestamp_seconds)
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "Seit über 3 Tagen keine Backup-Kopie"
+          description: "Der Pi hat seit über 3 Tagen keine Backup-Kopie am Backup-Ziel abgelegt. Ist der PC (simeon-pc) aus oder rest-server gestoppt? Prüfen mit: journalctl -u cloud-backup-kopie (docs/backup.md#backup-kopie-des-cloud-speichers)"
+
       - alert: BackupFehlgeschlagen
         expr: homepage_backup_success == 0
         labels: {severity: warning}

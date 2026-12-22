@@ -111,7 +111,9 @@ Details und Begründung: [`docs/ci-cd.md`](docs/ci-cd.md)
   append-only auf einem Windows-PC, nur über Tailscale erreichbar. Der Pi kann
   dort Snapshots anlegen, aber keine löschen. Eingerichtet wird er mit
   [`windows/backup-ziel.ps1`](windows/backup-ziel.ps1). Details:
-  [`docs/backup-ziel.md`](docs/backup-ziel.md)
+  [`docs/backup-ziel.md`](docs/backup-ziel.md). Dorthin legt
+  [`scripts/backup-kopie`](scripts/backup-kopie) täglich eine Backup-Kopie
+  des Cloud-Speichers, sobald der PC erreichbar ist.
 
 ## Betrieb
 

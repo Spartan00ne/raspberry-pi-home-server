@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Ersatz für docker exec: schreibt den Aufruf nach FAKE_LOG.
+#   occ config:system:get maintenance  -> FAKE_MAINTENANCE (leer: Exit 1 wie
+#                                         bei einem nicht gesetzten Wert)
+#   pg_dump                            -> "DUMP" auf stdout, Exit FAKE_DUMP_RC
+echo "docker $*" >> "$FAKE_LOG"
+case "$*" in
+  *"config:system:get maintenance"*)
+    [[ -n "${FAKE_MAINTENANCE:-}" ]] || exit 1
+    echo "$FAKE_MAINTENANCE" ;;
+  *pg_dump*)
+    echo DUMP
+    exit "${FAKE_DUMP_RC:-0}" ;;
+esac

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Ersatz für timeout (Erreichbarkeit des Backup-Ziels): schreibt den Aufruf
+# nach FAKE_LOG, Exit-Code aus FAKE_TIMEOUT_RC.
+echo "timeout $*" >> "$FAKE_LOG"
+exit "${FAKE_TIMEOUT_RC:-0}"

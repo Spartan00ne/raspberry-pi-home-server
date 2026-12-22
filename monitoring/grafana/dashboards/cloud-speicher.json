@@ -1,7 +1,7 @@
 {
   "uid": "cloud-speicher",
   "title": "Cloud-Speicher",
-  "description": "Externe Platte unter /mnt/data mit den Daten des Cloud-Speichers und dem Monitoring-Backup: Füllstand, lineare Prognose, wann sie voll ist, SMART-Werte (Sektoren, Selbsttest, Temperatur) und der RAM der Container des Cloud-Speichers.",
+  "description": "Externe Platte unter /mnt/data mit den Daten des Cloud-Speichers und dem Monitoring-Backup: Füllstand, lineare Prognose, wann sie voll ist, SMART-Werte (Sektoren, Selbsttest, Temperatur), der RAM der Container des Cloud-Speichers und die Backup-Kopie am Backup-Ziel.",
   "tags": [
     "raspberry-pi",
     "prometheus",
@@ -947,6 +947,183 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Letzte Backup-Kopie vor",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Alter der letzten erfolgreichen Backup-Kopie am Backup-Ziel (scripts/backup-kopie, stündlicher Versuch, einmal am Tag, sobald der PC erreichbar ist). Alarm ab 3 Tagen (BackupKopieVeraltet).",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - cloud_backup_kopie_last_success_timestamp_seconds",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "decimals": 0,
+          "noValue": "noch keine",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 259200
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Letzter Versuch",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 8,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Ergebnis des letzten Laufs, der eine Backup-Kopie angelegt hat oder es versucht hat. War der PC aus, zählt das nicht als Versuch. Ein Fehlschlag allein alarmiert nicht: Der nächste Lauf eine Stunde später holt ihn nach (journalctl -u cloud-backup-kopie).",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloud_backup_kopie_success",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "noch keiner",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Fehlgeschlagen",
+                  "color": "orange"
+                },
+                "1": {
+                  "text": "Erfolgreich",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Dauer des letzten Versuchs",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 16,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Dauer des letzten Laufs mit Dump und Upload. restic lädt mit Upload-Begrenzung hoch (BACKUP_LIMIT_UPLOAD in scripts/backup-profiles/cloud), nur neue oder geänderte Daten.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloud_backup_kopie_duration_seconds",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "decimals": 0,
+          "noValue": "noch keiner",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         }
       }
     }

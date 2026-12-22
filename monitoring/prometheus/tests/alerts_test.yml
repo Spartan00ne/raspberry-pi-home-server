@@ -183,6 +183,54 @@ tests:
               summary: "Seit über 26 Stunden kein erfolgreiches Backup"
               description: "Prüfen mit: systemctl list-timers homepage-backup.timer und journalctl -u homepage-backup (docs/backup.md)"
 
+  # Backup-Kopie: letzter Erfolg bei t=0, danach ist der PC aus (Läufe ohne
+  # Metrik). Bis 3 Tage kein Alarm, nach einer weiteren Stunde schon.
+  - interval: 1m
+    input_series:
+      - series: 'cloud_backup_kopie_last_success_timestamp_seconds{instance="raspberry-pi", job="node"}'
+        values: '0x4500'
+    alert_rule_test:
+      - eval_time: 72h
+        alertname: BackupKopieVeraltet
+        exp_alerts: []
+      - eval_time: 73h30m
+        alertname: BackupKopieVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: raspberry-pi, job: node}
+            exp_annotations:
+              summary: "Seit über 3 Tagen keine Backup-Kopie"
+              description: "Der Pi hat seit über 3 Tagen keine Backup-Kopie am Backup-Ziel abgelegt. Ist der PC (simeon-pc) aus oder rest-server gestoppt? Prüfen mit: journalctl -u cloud-backup-kopie (docs/backup.md#backup-kopie-des-cloud-speichers)"
+
+  # Backup-Kopie: Ein abgebrochener Lauf (PC während des Uploads aus) ist
+  # kein Alarm, solange die letzte Backup-Kopie jünger als 3 Tage ist.
+  - interval: 1m
+    input_series:
+      - series: 'cloud_backup_kopie_last_success_timestamp_seconds{instance="raspberry-pi", job="node"}'
+        values: '0x200'
+      - series: 'cloud_backup_kopie_success{instance="raspberry-pi", job="node"}'
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: BackupKopieVeraltet
+        exp_alerts: []
+
+  # Backup-Kopie: Es gab noch nie eine (z. B. nach einem Neuaufbau).
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="raspberry-pi", job="node"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupKopieVeraltet
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: BackupKopieVeraltet
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Seit über 3 Tagen keine Backup-Kopie"
+              description: "Der Pi hat seit über 3 Tagen keine Backup-Kopie am Backup-Ziel abgelegt. Ist der PC (simeon-pc) aus oder rest-server gestoppt? Prüfen mit: journalctl -u cloud-backup-kopie (docs/backup.md#backup-kopie-des-cloud-speichers)"
+
   # Restore-Test: ein fehlgeschlagener Lauf alarmiert sofort.
   - interval: 1m
     input_series:

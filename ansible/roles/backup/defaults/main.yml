@@ -19,11 +19,30 @@ backup_init_repo: true
 #   password:   Passwort des Repositorys (Vault)
 #   mount:      optional; ohne eingehängten Mountpunkt bricht require_repo ab,
 #               und das Repository wird nicht angelegt
+# Ein REST-Repository (rest:http://host:port/...) wird nur angelegt, wenn das
+# Ziel erreichbar ist. Sonst warnt die Rolle und macht weiter.
 backup_profiles:
   - name: monitoring
     repository: "{{ backup_repository }}"
     password: "{{ backup_password }}"
     mount: "{{ backup_mount }}"
+  # Backup-Kopie des Cloud-Speichers am Backup-Ziel (scripts/backup-kopie).
+  # mount: Ohne Platte gibt es nichts zu sichern.
+  - name: cloud
+    repository: "{{ backup_cloud_repository }}"
+    password: "{{ backup_cloud_password }}"
+    mount: "{{ backup_mount }}"
+
+# Backup-Ziel: rest-server auf dem Windows-PC (windows/backup-ziel.ps1,
+# docs/backup-ziel.md). Der Pi spricht ihn über die Tailscale-IP an, nicht
+# über MagicDNS (--accept-dns=false). Der Port steht auch im Skript ($Port)
+# und in tailscale/policy.hujson, der Name des Repositorys auch im Skript
+# ($CloudRepository).
+# backup_target_ip: 100.x.y.z    (Pflicht, aus der Inventory)
+backup_cloud_repository: "rest:http://{{ backup_target_ip }}:8000/cloud-speicher"
+# Passwort des Repositorys am Backup-Ziel (Pflicht, aus dem Vault). Liegt auch
+# auf dem PC, der damit ausdünnt.
+# backup_cloud_password: ...
 
 # Besitzer des Textfile-Verzeichnisses des node_exporters (wie pi-metrics).
 backup_metrics_owner: "{{ admin_user }}"
@@ -34,5 +53,14 @@ backup_systemd_units:
   - deploy/systemd/homepage-backup.timer
   - deploy/systemd/homepage-restore-test.service
   - deploy/systemd/homepage-restore-test.timer
+  - deploy/systemd/cloud-backup-kopie.service
+  - deploy/systemd/cloud-backup-kopie.timer
+
+# Metrikdateien (*_METRICS_FILE in scripts/backup-profiles/), die nach einem
+# Neustart aus /var/lib/homepage-backup zurückkommen.
+backup_metrics_files:
+  - backup
+  - restore-test
+  - backup-kopie
 
 backup_timers: "{{ backup_systemd_units | map('basename') | select('match', '.*\\.timer$') | list }}"
