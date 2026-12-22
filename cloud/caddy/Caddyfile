@@ -29,6 +29,13 @@ cloud.koffler-online.de {
 
 	header Strict-Transport-Security "max-age=15552000"
 
+	# CalDAV und CardDAV leitet Caddy selbst weiter. Apache hinter dem Proxy
+	# weiß nichts von HTTPS und leitete auf http:// um, Port 80 ist aber nicht
+	# veröffentlicht. Caddy schickt den Pfad ohne Schema, der Client bleibt
+	# bei HTTPS. Die übrigen Pfade unter .well-known beantwortet Nextcloud.
+	redir /.well-known/caldav /remote.php/dav/ 301
+	redir /.well-known/carddav /remote.php/dav/ 301
+
 	# Kein Limit für die Größe der Anfrage und keine Zeitgrenze beim Lesen
 	# oder beim Warten auf die Antwort: Das ist bei Caddy der Standard, große
 	# Uploads und lange Anfragen (Zusammensetzen der Stücke) gehen also durch.

@@ -70,6 +70,9 @@ offizielle Caddy-Image hat das Plugin nicht, deshalb baut die CI ein eigenes.
   führt `extra_hosts` den Namen dort direkt zu Caddy (feste IP
   `172.30.1.254`). `localhost` steht nicht in `trusted_domains`, sonst
   prüfte Nextcloud an Caddy vorbei und meldete fälschlich fehlendes HSTS.
+- `/.well-known/caldav` und `/carddav` leitet Caddy selbst auf
+  `/remote.php/dav/` um. Apache hinter dem Proxy kennt kein HTTPS und
+  leitete auf `http://` um, dort lauscht nichts.
 - Der Name steht in den öffentlichen Certificate-Transparency-Logs. Das ist
   in Ordnung, erreichbar ist er trotzdem nur im Tailnet.
 
