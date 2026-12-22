@@ -58,7 +58,7 @@ Erlaubt ist nur, was in der Policy steht.
 | Meine eigenen Geräte (`autogroup:member`) | alle Geräte | alles |
 | Geteilte Benutzer (`autogroup:shared`) | `tag:cloud` | nur `tcp:443` |
 | `tag:cloud` (der Pi) | `tag:backup-target` | nur `tcp:8000` (rest-server) |
-| `tag:backup-target` (der Windows-PC) | – | nichts |
+| `tag:backup-target` (der Windows-PC) | `tag:cloud` | nur `tcp:443` (Nextcloud im Browser und im Desktop-Client) |
 
 - Weitere Benutzer bekommen den Pi per **Node Sharing**, sie werden nicht
   Mitglied im Tailnet. Damit sehen sie nur den geteilten Pi und darauf nur
@@ -66,6 +66,11 @@ Erlaubt ist nur, was in der Policy steht.
 - Der Pi erreicht auf dem Backup-Ziel nur den rest-server, kein SMB, RDP
   oder SSH ([ADR 0003](adr/0003-backup-ziel-append-only-auf-windows-pc.md)).
   Ein kompromittierter Pi kommt so nicht weiter auf den PC.
+- Der PC mit dem Backup-Ziel ist zugleich Arbeitsrechner. Ein Windows-PC
+  hat nur eine Tailscale-Verbindung, er kann also nicht zusätzlich als
+  eigenes Gerät im Tailnet sein. Deshalb darf `tag:backup-target` auf den Pi,
+  aber nur Port 443 (Nextcloud), kein SSH. An der Richtung Pi → PC ändert
+  das nichts.
 - Die Tags darf nur ein Admin des Tailnets vergeben (`tagOwners`).
 
 > **Achtung ufw:** ufw filtert den Verkehr über `tailscale0` nicht. Tailscale
@@ -78,7 +83,8 @@ Erlaubt ist nur, was in der Policy steht.
 Der Abschnitt `tests` wird bei jedem Prüfen und Einspielen ausgewertet. Ein
 Fehlschlag verhindert das Einspielen. Getestet wird, dass `tag:cloud` auf
 `tag:backup-target` nur Port 8000 erreicht (und nicht 22, 445, 3389, 5985 oder
-8001) und dass `tag:backup-target` nichts erreicht. Tests für eigene Geräte
+8001), dass `tag:backup-target` den Pi nur auf Port 443 erreicht (nicht 22,
+80 oder 8080) und sich selbst nicht. Tests für eigene Geräte
 und geteilte Benutzer bräuchten eine E-Mail-Adresse als Quelle. Die gehört
 nicht ins öffentliche Repo.
 
