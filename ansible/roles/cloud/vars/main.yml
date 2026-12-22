@@ -58,6 +58,11 @@ cloud_settings:
   - {app: system, key: maintenance_window_start, value: 22, type: integer}
   # Papierkorb: gelöschte Dateien mindestens und höchstens 30 Tage.
   - {app: system, key: trashbin_retention_obligation, value: "30, 30"}
+  # Nur der echte Name, nicht localhost (setzt das Image bei der Installation):
+  # Sonst prüft Nextcloud sich selbst über localhost an Caddy vorbei und
+  # vermisst dessen Header (HSTS). Der Name führt im Container zu Caddy
+  # (extra_hosts in cloud/docker-compose.yml).
+  - {app: system, key: trusted_domains, value: ["{{ cloud_domain }}"]}
   # Telefonnummern ohne Ländervorwahl gelten als deutsch.
   - {app: system, key: default_phone_region, value: DE}
   # Vorschaubilder: höchstens 2048 Pixel, JPEG mit Qualität 60, und nachts

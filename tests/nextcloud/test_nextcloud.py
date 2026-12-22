@@ -89,6 +89,20 @@ class ConfigChanges(unittest.TestCase):
             ["config:app:set", "previewgenerator", "job_disabled", "--value=true", "--type=boolean"],
         ])
 
+    def test_liste_wird_eintrag_fuer_eintrag_gesetzt(self):
+        # Erst überschreiben, dann überzählige Einträge von hinten löschen:
+        # Die Liste ist zu keinem Zeitpunkt leer.
+        settings = [{"app": "system", "key": "trusted_domains", "value": ["cloud.koffler-online.de"]}]
+        changes = nextcloud_config_changes(fixture("config-list.json"), settings)
+        self.assertEqual(changes, [
+            ["config:system:set", "trusted_domains", "0", "--value=cloud.koffler-online.de"],
+            ["config:system:delete", "trusted_domains", "1"],
+        ])
+
+    def test_gleiche_liste_ergibt_nichts(self):
+        settings = [{"app": "system", "key": "trusted_domains", "value": ["localhost", "cloud.koffler-online.de"]}]
+        self.assertEqual(nextcloud_config_changes(fixture("config-list.json"), settings), [])
+
     def test_ohne_nextcloud_wird_alles_gesetzt(self):
         settings = [
             {"app": "system", "key": "maintenance_window_start", "value": 1, "type": "integer"},

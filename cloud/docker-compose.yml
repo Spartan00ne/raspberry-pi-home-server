@@ -48,7 +48,12 @@ services:
         target: /data
         bind: {create_host_path: false}
     depends_on: [nextcloud]
-    networks: [frontend]
+    networks:
+      frontend:
+        # Feste IP, damit Nextcloud sich selbst über Caddy erreicht
+        # (extra_hosts unten bei nextcloud, gleiche IP). Docker vergibt
+        # dynamische Adressen von unten, .254 bleibt frei.
+        ipv4_address: 172.30.1.254
 
   nextcloud:
     image: nextcloud:35.0.4-apache
@@ -97,6 +102,11 @@ services:
     depends_on:
       nextcloud-db: {condition: service_healthy}
       nextcloud-redis: {condition: service_started}
+    # Nextcloud prüft sich selbst (Admin-Übersicht, z. B. HSTS) unter seinem
+    # Namen. Die Tailscale-IP erreicht der Container nicht, deshalb führt der
+    # Name hier direkt zu Caddy (ipv4_address oben, gleiche IP).
+    extra_hosts:
+      - cloud.koffler-online.de:172.30.1.254
     networks: [frontend, backend]
 
   nextcloud-db:
