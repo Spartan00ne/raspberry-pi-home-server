@@ -27,6 +27,19 @@ LOCK_FILE="$STATE_DIR/lock"
 
 log() { echo "[deploy] $*"; }
 
+# Caddyfile neu laden. Hat der Reload des Stacks Caddy gerade neu erstellt
+# (etwa wegen einer geänderten Compose-Datei), lauscht dessen Admin-API noch
+# nicht: Bis zu 30 s lang erneut versuchen.
+caddy_reload() {
+  local try
+  for try in $(seq 1 15); do
+    sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && return 0
+    log "Caddy nimmt den Reload noch nicht an (Versuch $try von 15)"
+    sleep 2
+  done
+  return 1
+}
+
 # Docker läuft nur mit sudo (Benutzer ist bewusst nicht in der docker-Gruppe).
 dc() { sudo env API_TAG="$API_TAG" docker compose "$@"; }
 
@@ -130,7 +143,7 @@ apply() {
       log "Cloud-Stack geändert: neu laden"
       sudo systemctl reload cloud-speicher.service || return 1
       if touched '^cloud/caddy/'; then
-        sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || return 1
+        caddy_reload || return 1
       fi
     else
       log "WARN: cloud-speicher.service läuft nicht (Platte, Ansible?), Cloud-Stack nicht neu geladen"
