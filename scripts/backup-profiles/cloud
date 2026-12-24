@@ -1,0 +1,50 @@
+# shellcheck shell=bash
+# Profil "cloud": Backup-Kopie des Cloud-Speichers im restic-Repository am
+# Backup-Ziel (rest-server im Modus append-only auf dem Windows-PC, ADR 0003).
+# Genutzt von scripts/backup-kopie, eingebunden über load_profile in
+# scripts/backup-lib. Die Zugangsdaten stehen in /etc/restic/cloud.env
+# (Ansible, Rolle backup).
+# shellcheck disable=SC2034  # wird in den einbindenden Skripten genutzt
+
+# Bereich des Cloud-Speichers auf der Platte (cloud_data in
+# ansible/roles/cloud/vars/main.yml). CLOUD_DIR nur für tests/backup/run.
+CLOUD_DIR="${CLOUD_DIR:-/mnt/data/cloud}"
+
+# Datenbank-Dump, den scripts/backup-kopie vor restic schreibt. Das
+# Verzeichnis legt die Rolle cloud an (cloud_areas, Bereich dump).
+BACKUP_DUMP="$CLOUD_DIR/dump/nextcloud.sql"
+
+# Zu sichernde Verzeichnisse (Name im Backup -> Pfad). Den Code sichert die
+# Backup-Kopie mit, damit Code, config.php, Apps und Datenbank nach einem
+# Restore dieselbe Version haben. Die Rohdateien von PostgreSQL nicht: Im
+# laufenden Betrieb kopiert wären sie inkonsistent, dafür gibt es den Dump.
+# Caddy holt seine Zertifikate neu.
+# -g: load_profile bindet die Datei in einer Funktion ein.
+declare -gA BACKUP_PATHS=(
+  [dump]="$CLOUD_DIR/dump"
+  [nextcloud]="$CLOUD_DIR/nextcloud"
+  [daten]="$CLOUD_DIR/data"
+)
+
+# Vorschaubilder erzeugt Nextcloud aus den Originalen neu, sie kosten nur
+# Upload.
+BACKUP_EXCLUDES=("$CLOUD_DIR/data/appdata_*/preview")
+
+# Hostname der Snapshots, wie im Profil monitoring. Das Ausdünnen auf dem PC
+# gruppiert danach (windows/backup-ziel.ps1).
+BACKUP_HOST=raspberry-pi
+
+# Eine neue Backup-Kopie, wenn die letzte älter ist (Sekunden). Der Timer
+# versucht es stündlich.
+BACKUP_MAX_AGE=$(( 24 * 3600 ))
+
+# Upload-Begrenzung für restic (KiB/s, etwa 10 Mbit/s), damit der Upload die
+# Leitung des Pi nicht füllt.
+BACKUP_LIMIT_UPLOAD=1250
+
+# Metriken für den node_exporter (Datei ohne .prom, Präfix). Die Namen stehen
+# auch im Alarm BackupKopieVeraltet (monitoring/prometheus/rules/alerts.yml,
+# Gruppe backup), im Dashboard Cloud-Speicher und die Datei in
+# backup_metrics_files (ansible/roles/backup/vars/main.yml).
+BACKUP_METRICS_FILE=backup-kopie
+BACKUP_METRICS_PREFIX=cloud_backup_kopie

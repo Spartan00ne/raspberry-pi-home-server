@@ -17,6 +17,9 @@ sein.
 - rest-server als Dienst im Modus append-only, nur an die Tailscale-IP gebunden,
   unter einem eigenen virtuellen Konto (NT SERVICE\rest-server).
 - Eine Windows-Firewall-Regel lässt nur diesen Port aus dem Tailnet zu.
+- Eine geplante Aufgabe dünnt die Snapshots der Backup-Kopie wöchentlich aus
+  (der Pi selbst kann nicht löschen). Das Repository-Passwort fragt das
+  Skript beim ersten Lauf ab.
 
 Was der Pi dort erreichen darf, regelt die ACL in tailscale/policy.hujson.
 
@@ -79,7 +82,7 @@ $Pinned = @{
 
 # --- Feste Namen ---------------------------------------------------------------
 $Tag = 'tag:backup-target'                 # tagOwners in tailscale/policy.hujson
-$Port = 8000                               # Regel für tag:cloud in tailscale/policy.hujson
+$Port = 8000                               # Fundorte bei der Regel für tag:cloud in tailscale/policy.hujson
 $TailnetRange = '100.64.0.0/10'            # Adressbereich der Tailscale-Geräte
 $ServiceName = 'rest-server'
 $ServiceAccount = "NT SERVICE\$ServiceName"
@@ -92,6 +95,14 @@ $ResticExe = Join-Path $InstallDir 'restic.exe'
 $RestServerExe = Join-Path $InstallDir 'rest-server.exe'
 $WrapperExe = Join-Path $InstallDir 'rest-server-dienst.exe'
 $WrapperXml = Join-Path $InstallDir 'rest-server-dienst.xml'   # WinSW liest <exe-Name>.xml
+# Ausdünnen: Repository der Backup-Kopie (backup_cloud_repository in
+# ansible/roles/backup/vars/main.yml), Passwort und Log nur für
+# Administratoren und SYSTEM, nicht für das Dienstkonto.
+$CloudRepository = 'cloud-speicher'
+$TaskDir = Join-Path $env:ProgramData 'Backup-Ziel-Aufgaben'
+$PasswordFile = Join-Path $TaskDir "$CloudRepository.password"
+$PruneScript = Join-Path $InstallDir 'ausduennen.ps1'
+$PruneTaskName = 'Backup-Ziel-Ausduennen'
 
 $script:Changes = New-Object System.Collections.Generic.List[string]
 
@@ -196,19 +207,23 @@ function Wait-TailscaleService {
     throw 'Der Dienst Tailscale antwortet nicht.'
 }
 
-# Verzeichnis nur für Administratoren, SYSTEM und das Dienstkonto, ohne
-# geerbte Rechte. Vergleicht die Regeln einzeln, damit ein zweiter Lauf
-# nichts ändert.
-function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label) {
-    $serviceSid = (New-Object Security.Principal.NTAccount $ServiceAccount).Translate([Security.Principal.SecurityIdentifier])
+# Verzeichnis nur für Administratoren, SYSTEM und das Dienstkonto (mit
+# -WithoutService ohne das Dienstkonto), ohne geerbte Rechte. Vergleicht die
+# Regeln einzeln, damit ein zweiter Lauf nichts ändert.
+function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label, [switch] $WithoutService) {
     $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
     $none = [Security.AccessControl.PropagationFlags]::None
     $allow = [Security.AccessControl.AccessControlType]::Allow
     $rules = @(
         @((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'), 'FullControl'),   # Administratoren
-        @((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'FullControl'),       # SYSTEM
-        @($serviceSid, 'Modify, Synchronize')
+        @((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'FullControl')        # SYSTEM
     )
+    $who = 'nur Administratoren, SYSTEM'
+    if (-not $WithoutService) {
+        $serviceSid = (New-Object Security.Principal.NTAccount $ServiceAccount).Translate([Security.Principal.SecurityIdentifier])
+        $rules += , @($serviceSid, 'Modify, Synchronize')
+        $who += ", $ServiceAccount"
+    }
     $desired = New-Object Security.AccessControl.DirectorySecurity
     $desired.SetAccessRuleProtection($true, $false)
     foreach ($rule in $rules) {
@@ -230,7 +245,7 @@ function Grant-ServiceDirectoryAccess([string] $Path, [string] $Label) {
         return
     }
     Set-Acl -LiteralPath $Path -AclObject $desired
-    Add-Change "Zugriffsrechte $Label (nur Administratoren, SYSTEM, $ServiceAccount)"
+    Add-Change "Zugriffsrechte $Label ($who)"
 }
 
 function Install-Directory([string] $Path, [string] $Label) {
@@ -251,6 +266,23 @@ function Install-TextFile([string] $Path, [string] $Content, [string] $Label) {
     [IO.File]::WriteAllText($Path, $Content)   # UTF-8 ohne BOM
     Add-Change $Label
     $true
+}
+
+# Stimmt die geplante Aufgabe zum Ausdünnen genau? Verglichen wird nur, was
+# das Skript festlegt (Registrieren setzt z. B. das Datum des ersten Laufs).
+function Test-PruneTask([string] $Arguments) {
+    $task = Get-ScheduledTask -TaskName $PruneTaskName -TaskPath '\' -ErrorAction SilentlyContinue
+    if (-not $task) { return $false }
+    $actions = @($task.Actions)
+    $triggers = @($task.Triggers)
+    $actions.Count -eq 1 -and $actions[0].Execute -eq 'powershell.exe' -and $actions[0].Arguments -eq $Arguments -and
+    $triggers.Count -eq 1 -and $triggers[0].CimClass.CimClassName -eq 'MSFT_TaskWeeklyTrigger' -and
+    $triggers[0].DaysOfWeek -eq 1 -and $triggers[0].WeeksInterval -eq 1 -and $triggers[0].Enabled -and
+    ([datetime]$triggers[0].StartBoundary).TimeOfDay -eq [timespan]'13:00:00' -and
+    $task.Principal.UserId -eq 'SYSTEM' -and "$($task.Principal.RunLevel)" -eq 'Highest' -and
+    $task.Settings.StartWhenAvailable -and $task.Settings.ExecutionTimeLimit -eq 'PT6H' -and
+    -not $task.Settings.DisallowStartIfOnBatteries -and -not $task.Settings.StopIfGoingOnBatteries -and
+    "$($task.State)" -ne 'Disabled'
 }
 
 # Stimmt die Firewall-Regel genau? Windows zeigt /10 auch als Netzmaske an.
@@ -477,6 +509,83 @@ Einrichtung und Betrieb: docs/backup-ziel.md im Repository
 raspberry-pi-home-server.
 "@ -replace "`r?`n", "`r`n"
 Install-TextFile -Path (Join-Path $Repository 'LIESMICH.txt') -Content $readme -Label 'LIESMICH.txt im Backup-Ziel' | Out-Null
+
+# --- Ausdünnen ----------------------------------------------------------------------
+# Der Pi kann am Backup-Ziel nichts löschen (append-only). Die Aufgabe läuft
+# als SYSTEM direkt auf dem Repository, nicht über rest-server, und gruppiert
+# nach Host, Pfaden und Tags: Reguläre Snapshots (auto) und andere Tags
+# (pre-restore, später der Marker pc-check-ok) werden getrennt ausgedünnt.
+
+Install-Directory $TaskDir 'Ausdünnen (Passwort, Log)'
+Grant-ServiceDirectoryAccess $TaskDir 'Ausdünnen (Passwort, Log)' -WithoutService
+
+if (Test-Path -LiteralPath $PasswordFile -PathType Leaf) {
+    Write-Unchanged 'Repository-Passwort der Backup-Kopie'
+}
+else {
+    Write-Host ''
+    Write-Host "Passwort des Repositorys $CloudRepository (vault_restic_cloud_password, im Controller:"
+    Write-Host '  cd ansible && ansible-vault view inventory/group_vars/pi/vault.yml):'
+    $secure = Read-Host -AsSecureString 'Repository-Passwort'
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+        if (-not $plain) { throw 'Kein Passwort eingegeben.' }
+        [IO.File]::WriteAllText($PasswordFile, $plain)   # erbt die Rechte von $TaskDir
+    }
+    finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+    Add-Change "Repository-Passwort der Backup-Kopie ($PasswordFile)"
+}
+
+$quote = { param($s) "'" + ($s -replace "'", "''") + "'" }
+$pruneContent = @"
+# Erzeugt von windows/backup-ziel.ps1, Änderungen von Hand gehen verloren.
+# Dünnt die Snapshots der Backup-Kopie aus. Gestartet von der geplanten
+# Aufgabe $PruneTaskName (als SYSTEM). Siehe docs/backup-ziel.md.
+`$ErrorActionPreference = 'Continue'   # Meldungen von restic auf stderr sind kein Abbruch
+`$repo = $(& $quote (Join-Path $Repository $CloudRepository))
+`$log = $(& $quote (Join-Path $TaskDir 'ausduennen.log'))
+function Write-Log([string] `$Message) {
+    Add-Content -LiteralPath `$log -Value "`$(Get-Date -Format s) `$Message" -Encoding UTF8
+}
+if ((Test-Path -LiteralPath `$log) -and (Get-Item -LiteralPath `$log).Length -gt 5MB) {
+    Move-Item -LiteralPath `$log -Destination "`$log.1" -Force
+}
+if (-not (Test-Path -LiteralPath (Join-Path `$repo 'config'))) {
+    Write-Log "Kein Repository unter `$repo (noch keine Backup-Kopie?), nichts zu tun."
+    exit 0
+}
+`$env:RESTIC_REPOSITORY = `$repo
+`$env:RESTIC_PASSWORD_FILE = $(& $quote $PasswordFile)
+Write-Log 'Beginn'
+# --retry-lock: Läuft gerade eine Backup-Kopie vom Pi, warten statt scheitern.
+& $(& $quote $ResticExe) --no-cache --retry-lock 1h forget --group-by host,paths,tags ``
+    --keep-daily 7 --keep-weekly 4 --keep-monthly 24 --prune 2>&1 | ForEach-Object { Write-Log "`$_" }
+`$rc = `$LASTEXITCODE
+Write-Log "Ende, Exit-Code `$rc"
+exit `$rc
+"@ -replace "`r?`n", "`r`n"
+Install-TextFile -Path $PruneScript -Content $pruneContent -Label 'Skript zum Ausdünnen' | Out-Null
+
+$pruneArgs = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PruneScript`""
+if (Test-PruneTask -Arguments $pruneArgs) {
+    Write-Unchanged "Geplante Aufgabe $PruneTaskName"
+}
+else {
+    # Sonntags 13:00 Ortszeit. Ist der PC dann aus, läuft sie beim nächsten Start.
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $pruneArgs
+    $trigger = New-ScheduledTaskTrigger -Weekly -WeeksInterval 1 -DaysOfWeek Sunday -At '13:00'
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 6) `
+        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $PruneTaskName -TaskPath '\' -Action $action -Trigger $trigger `
+        -Principal $principal -Settings $settings -Force `
+        -Description 'Erzeugt von windows/backup-ziel.ps1. Dünnt die Backup-Kopie des Pi aus (7 täglich, 4 wöchentlich, 24 monatlich).' |
+        Out-Null
+    Add-Change "Geplante Aufgabe $PruneTaskName (sonntags 13:00, als SYSTEM)"
+}
 
 # --- Firewall ----------------------------------------------------------------------
 

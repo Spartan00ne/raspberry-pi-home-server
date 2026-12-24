@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Ersatz für docker exec: schreibt den Aufruf nach FAKE_LOG.
+#   occ config:system:get maintenance  -> FAKE_MAINTENANCE, Standard "false"
+#                                         (Ausgabe am Pi, Nextcloud 35, Dezember
+#                                         2026: "false", Exit 0). Leer: Exit 1
+#                                         wie bei einem nicht gesetzten Wert.
+#   pg_dump                            -> "DUMP" auf stdout, Exit FAKE_DUMP_RC
+echo "docker $*" >> "$FAKE_LOG"
+case "$*" in
+  *"config:system:get maintenance"*)
+    [[ -n "${FAKE_MAINTENANCE-false}" ]] || exit 1
+    echo "${FAKE_MAINTENANCE-false}" ;;
+  *pg_dump*)
+    echo DUMP
+    exit "${FAKE_DUMP_RC:-0}" ;;
+esac

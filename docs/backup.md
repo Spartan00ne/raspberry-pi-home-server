@@ -7,12 +7,14 @@ Der Pi lässt sich jederzeit aus zwei Quellen vollständig wiederherstellen:
 | Betriebssystem-Konfiguration, Härtung, Docker | Git (`ansible/`) | `ansible-playbook site.yml` |
 | Code, Compose-Dateien, Dashboards, Alarmregeln | Git | Deploy-Timer ([ci-cd.md](ci-cd.md)) |
 | Secrets (Tunnel-Token, Telegram, Grafana-Passwort, restic-Passwort) | Ansible Vault | `site.yml` |
-| **Zustand**: Grafana-DB, Prometheus-Historie, Alertmanager-Silences | **restic-Backup** | `restore.yml` |
+| **Zustand**: Grafana-DB, Prometheus-Historie, Alertmanager-Silences | **restic-Backup** auf der Platte | `restore.yml` |
+| **Cloud-Speicher**: Dateien, Datenbank, Nextcloud mit `config.php` | **Backup-Kopie** am [Backup-Ziel](backup-ziel.md) | Restore folgt mit #30 |
 
 Gesichert wird deshalb nur der Zustand, also die drei Docker-Volumes des
-Monitorings. Code und Secrets gehören nicht ins Backup: Sie liegen schon
-versioniert bzw. verschlüsselt im Repo und würden im Backup nur ein weiteres
-Leck öffnen.
+Monitorings, und der Cloud-Speicher
+([Backup-Kopie](#backup-kopie-des-cloud-speichers)). Code und Secrets gehören
+nicht ins Backup: Sie liegen schon versioniert bzw. verschlüsselt im Repo und
+würden im Backup nur ein weiteres Leck öffnen.
 
 ## Überblick
 
@@ -62,17 +64,121 @@ So 03:15 UTC    homepage-restore-test.timer
   zuerst in `/var/tmp`. Erst wenn restic fertig ist, werden die Volumes per
   `rsync --delete` ersetzt. Bricht restic ab, bleiben die Live-Daten unberührt.
 - **Nur lokal** auf der USB-Platte, ohne Kopie außer Haus. Das gilt für das
-  Monitoring, der Cloud-Speicher bekommt ein eigenes
-  [Backup-Ziel](backup-ziel.md) außer Haus. Bewusst in Kauf genommen: Bei
-  Diebstahl, Brand oder Überspannung sind Pi und Backup gleichzeitig weg.
-  Verloren wäre dann nur die Monitoring-Historie, alles andere kommt aus Git
-  und Vault.
+  Monitoring, der Cloud-Speicher hat eine
+  [Backup-Kopie](#backup-kopie-des-cloud-speichers) außer Haus. Bewusst in
+  Kauf genommen: Bei Diebstahl, Brand oder Überspannung sind Pi und Backup
+  gleichzeitig weg. Verloren wäre dann nur die Monitoring-Historie, alles
+  andere kommt aus Git und Vault.
 - **Aufbewahrung getrennt nach Tag** (`--group-by host,paths,tags`): Reguläre
   (`auto`) und `pre-restore`-Snapshots werden getrennt ausgedünnt. Beim ersten
   Restore-Probelauf hat der `pre-restore`-Snapshot als neuester des Tages den
   regulären Snapshot verdrängt, aus dem gerade zurückgespielt worden war.
 - **Kein automatisches Zurückspielen**: Ein Restore überschreibt Daten und
   wird immer bewusst ausgelöst.
+
+## Backup-Kopie des Cloud-Speichers
+
+Die Originale des Cloud-Speichers liegen auf der Platte am Pi. Eine
+Backup-Kopie liegt täglich außer Haus am [Backup-Ziel](backup-ziel.md), einem
+rest-server im Modus append-only auf dem Windows-PC. Warum so:
+[ADR 0003](adr/0003-backup-ziel-append-only-auf-windows-pc.md).
+
+```text
+stündlich :45 UTC  cloud-backup-kopie.timer
+                   └─ scripts/backup-kopie
+                      ├─ letzte Backup-Kopie jünger als 24 h? ──► Ende, nichts zu tun
+                      ├─ PC erreichbar (Port 8000)? nein ───────► Ende ohne Fehler, nächste Stunde
+                      ├─ Repository lesbar? cloud-speicher.service aktiv?
+                      ├─ Wartungsmodus an
+                      ├─ pg_dump ─► /mnt/data/cloud/dump/nextcloud.sql
+                      ├─ Wartungsmodus aus     (ein trap beendet ihn in jedem Fall)
+                      ├─ restic backup --limit-upload 1250 ──► rest:http://100.123.238.116:8000/cloud-speicher
+                      │    Dump, nextcloud/ (Code, config.php, Apps), data/ ohne Vorschaubilder
+                      └─ Metrik cloud_backup_kopie_*
+
+So 13:00 (PC)      geplante Aufgabe Backup-Ziel-Ausduennen (windows/backup-ziel.ps1)
+                   └─ restic forget --prune lokal auf dem PC
+                      7 täglich, 4 wöchentlich, 24 monatlich, --group-by host,paths,tags
+```
+
+| Teil | Wo |
+|---|---|
+| Ablauf | [`scripts/backup-kopie`](../scripts/backup-kopie) |
+| Was gesichert wird, Upload-Begrenzung | Profil [`scripts/backup-profiles/cloud`](../scripts/backup-profiles/cloud) |
+| Repository, Passwort | Rolle `backup`, Profil `cloud` (`backup_target_ip`, `vault_restic_cloud_password`) |
+| Timer | [`cloud-backup-kopie.timer`](../deploy/systemd/cloud-backup-kopie.timer) |
+| Ausdünnen | geplante Aufgabe auf dem PC ([backup-ziel.md](backup-ziel.md#ausdünnen)) |
+| Tests | [`tests/backup/run`](../tests/backup/run) (Ablauf mit Fakes für docker und restic) |
+
+### Entscheidungen
+
+- **Stündlich versuchen statt fester Uhrzeit:** Der PC ist oft aus. Das Skript
+  prüft nur den Port des rest-servers, bevor es irgendetwas anfasst. restic
+  selbst würde bei einem ausgeschalteten Ziel minutenlang wiederholen. Ist der
+  PC aus, endet der Lauf ohne Fehler und ohne Metrik.
+- **Unlesbare Einzeldateien sind kein Fehlschlag:** restic endet mit Exit 3,
+  wenn es den Snapshot angelegt hat, aber einzelne Dateien nicht lesen
+  konnte. Im laufenden Betrieb verschwinden Dateien (Teile eines Uploads,
+  Caches). Das Skript zählt das als Backup-Kopie und schreibt eine Warnung
+  ins Log.
+- **Kein Alarm auf einen einzelnen Fehlschlag:** Geht der PC während des
+  Uploads aus, scheitert der Lauf, und der nächste holt ihn eine Stunde später
+  nach. Die schon hochgeladenen Daten nutzt restic dabei wieder. Erst wenn die
+  letzte Backup-Kopie älter als 3 Tage ist, meldet sich **BackupKopieVeraltet**.
+- **Wartungsmodus nur für den Dump:** Während `pg_dump` nimmt Nextcloud keine
+  Änderungen an, Dump und Dateien passen also zusammen. Der Dump dauert
+  Sekunden, der Upload Minuten bis Stunden und läuft im normalen Betrieb.
+  Eine Datei, die nach dem Dump hochgeladen wird, landet dann zwar in der
+  Backup-Kopie, aber nicht in der Datenbank. Das holt der Restore mit
+  `files:scan` nach (#30). Ist der Wartungsmodus schon an (Update), lässt das
+  Skript die Backup-Kopie aus und den Wartungsmodus an.
+- **Dump statt Datenbankdateien:** Die Dateien von PostgreSQL im laufenden
+  Betrieb zu kopieren, ergäbe eine inkonsistente Datenbank. Der Dump ist
+  reines SQL, unkomprimiert: restic komprimiert selbst und erkennt so
+  unveränderte Teile wieder. Er bleibt bis zum nächsten Lauf in
+  `/mnt/data/cloud/dump` liegen (nur root).
+- **Code mitsichern:** `nextcloud/` enthält neben `config.php` und den Apps
+  auch den Code samt `version.php`. Nach einem Restore passen Code und
+  Datenbank so zur selben Version, das Image aktualisiert dann wie bei einem
+  normalen Update. Der Code ändert sich selten und kostet nach der ersten
+  Backup-Kopie kaum Upload.
+- **Ohne Vorschaubilder** (`data/appdata_*/preview`): Nextcloud erzeugt sie aus
+  den Originalen neu. Die Zertifikate von Caddy holt Caddy neu.
+- **Upload-Begrenzung** 1250 KiB/s (etwa 10 Mbit/s, `BACKUP_LIMIT_UPLOAD` im
+  Profil): Die erste Backup-Kopie und große neue Dateien füllen sonst die
+  Leitung des Pi. Bei 1250 KiB/s dauern 10 GB etwa 2,5 Stunden.
+- **Ausdünnen auf dem PC:** Der Pi kann am Backup-Ziel nichts löschen. Die
+  Aufbewahrung ist länger als beim Monitoring (24 statt 6 Monate), weil ein
+  gelöschtes Foto oft erst spät auffällt. Wie beim Monitoring getrennt nach
+  Tag (`--group-by host,paths,tags`), damit z. B. ein `pre-restore`-Snapshot
+  den regulären nicht verdrängt.
+- **Eigenes Repository und eigenes Passwort:** Das Passwort liegt auch auf dem
+  PC (zum Ausdünnen). Wer es dort findet, kann nur die Backup-Kopie lesen,
+  nicht das Monitoring-Backup.
+
+### Betrieb
+
+```bash
+systemctl list-timers cloud-backup-kopie.timer
+journalctl -u cloud-backup-kopie                      # auch "nichts zu tun" und "PC aus"
+sudo systemctl start cloud-backup-kopie.service       # Versuch jetzt (nur wenn fällig)
+cat /var/lib/homepage-backup/backup-kopie.prom        # letzter Erfolg, Dauer
+
+# Backup-Kopie jetzt, auch wenn die letzte jünger als 24 h ist (z. B. vor
+# einem Update). Läuft gerade der Timer, wartet es auf dessen Ende. Ist der PC
+# aus, scheitert es (Exit ungleich 0).
+sudo ~/homepage/scripts/backup-kopie --jetzt
+
+# Snapshots am Backup-Ziel (PC muss an sein)
+sudo sh -c 'set -a; . /etc/restic/cloud.env; restic snapshots'
+```
+
+Bleibt der Wartungsmodus doch einmal an (der Pi verliert mitten im Dump den
+Strom), meldet das **CloudSpeicherNichtBereit**. Beenden:
+`sudo docker exec -u www-data nextcloud php occ maintenance:mode --off`.
+
+Wie lange die letzte Backup-Kopie zurückliegt, ob der letzte Versuch geklappt
+hat und wie lange er dauerte, zeigt das Dashboard „Cloud-Speicher“.
 
 ## Platte
 
@@ -81,7 +187,7 @@ formatiert und unter `/mnt/data` eingehängt. Sie hat zwei Bereiche:
 
 | Bereich | Inhalt | Rechte |
 |---|---|---|
-| `/mnt/data/cloud` | Daten des Cloud-Speichers ([cloud-speicher.md](cloud-speicher.md)) | root, 0750 |
+| `/mnt/data/cloud` | Daten des Cloud-Speichers ([cloud-speicher.md](cloud-speicher.md)), darin `dump/` für die [Backup-Kopie](#backup-kopie-des-cloud-speichers) | root, 0750 |
 | `/mnt/data/restic-monitoring` | restic-Repository des Monitorings | root, 0700 |
 
 Die Rolle `storage` ([`ansible/roles/storage`](../ansible/roles/storage))
@@ -207,13 +313,18 @@ ansible-playbook site.yml --tags backup
 ### Profile
 
 Jedes restic-Repository hat ein Profil. Das Monitoring-Backup ist das Profil
-`monitoring`, der Cloud-Speicher bekommt ein eigenes. Ein Profil besteht aus
-zwei Teilen, die über den Namen zusammengehören:
+`monitoring`, die Backup-Kopie des Cloud-Speichers das Profil `cloud`. Ein
+Profil besteht aus zwei Teilen, die über den Namen zusammengehören:
 
 | Teil | Wo | Inhalt |
 |---|---|---|
 | Profil | [`scripts/backup-profiles/<name>`](../scripts/backup-profiles/monitoring) | Volumes, betroffene Container, Hostname der Snapshots, Metrikpräfixe |
 | Zugangsdaten | `/etc/restic/<name>.env` und `<name>.password` (Rolle `backup`, `backup_profiles`) | Repository, Passwortdatei, Cache, Mountpunkt der Platte |
+
+Ein Repository am Backup-Ziel (`rest:http://…`) legt die Rolle nur an, wenn
+der PC erreichbar ist. Sonst meldet sie das und macht weiter, angelegt wird es
+beim nächsten Lauf mit eingeschaltetem PC. Bis dahin scheitert die
+Backup-Kopie an `restic cat config`.
 
 Die Skripte binden [`scripts/backup-lib`](../scripts/backup-lib) ein und laden
 ihr Profil mit `load_profile <name>`. Zugangsdaten aus der Umgebung werden dabei
@@ -223,9 +334,10 @@ langer Lauf des einen hält die anderen nicht auf.
 [`tests/backup/run`](../tests/backup/run) prüft Profil, Zugangsdaten und
 Metriken (CI-Job „Konfiguration prüfen“).
 
-Das restic-Passwort steht nur im Vault. Geht das Vault-Passwort verloren,
-sind auch die Backups nicht mehr lesbar. Es gehört deshalb in den
-Passwortmanager.
+Die restic-Passwörter stehen im Vault (`vault_restic_password`,
+`vault_restic_cloud_password`), das zweite auch auf dem PC. Geht das
+Vault-Passwort verloren, sind auch die Backups nicht mehr lesbar. Vault- und
+beide Repository-Passwörter gehören deshalb in den Passwortmanager.
 
 ## Betrieb
 
@@ -250,6 +362,7 @@ letzte Erfolg nicht verloren geht.
 | BackupVeraltet | Seit über 26 h kein erfolgreiches Backup (oder noch nie) |
 | RestoreTestFehlgeschlagen | Letzter Restore-Test fehlgeschlagen |
 | RestoreTestVeraltet | Seit über 8 Tagen kein erfolgreicher Restore-Test (oder noch nie) |
+| BackupKopieVeraltet | Seit über 3 Tagen keine Backup-Kopie am Backup-Ziel (oder noch nie, 1 h) |
 | PlatteNichtEingehaengt | Unter `/mnt/data` ist keine Platte eingehängt (5 min) |
 | PlatteFuellstandHoch / -Kritisch | Platte über 80 % (10 min) / 90 % (5 min) belegt |
 

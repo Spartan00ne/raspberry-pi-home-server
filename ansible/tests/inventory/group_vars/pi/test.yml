@@ -8,6 +8,7 @@ vault_telegram_bot_token: "123456:ci-dummy\n"
 vault_telegram_chat_id: "1"
 vault_grafana_admin_password: ci-dummy-password
 vault_restic_password: ci-dummy-restic-password
+vault_restic_cloud_password: ci-dummy-restic-cloud-password
 vault_tailscale_auth_key: ci-dummy-tailscale-auth-key
 vault_cloudflare_api_token: ci-dummy-cloudflare-token
 vault_nextcloud_db_password: ci-dummy-db-password

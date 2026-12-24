@@ -20,6 +20,7 @@ cloud_areas:
   - {name: data, owner: "33", group: "33", mode: "0770"}       # Dateien der Benutzer
   - {name: postgres, owner: "70", group: "70", mode: "0700"}   # Datenbank
   - {name: caddy, owner: "0", group: "0", mode: "0700"}        # Zertifikate
+  - {name: dump, owner: "0", group: "0", mode: "0700"}         # Datenbank-Dump (scripts/backup-kopie)
 
 # occ im Container, als www-data (dem Besitzer von config.php). Der
 # Containername steht in cloud/docker-compose.yml (dort die übrigen Fundorte).

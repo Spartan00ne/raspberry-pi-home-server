@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Legt die tägliche Backup-Kopie des Cloud-Speichers am Backup-Ziel an
+# (rest-server im Modus append-only auf dem Windows-PC, ADR 0003). Details in
+# docs/backup.md#backup-kopie-des-cloud-speichers.
+#
+# cloud-backup-kopie.timer startet das Skript stündlich. Es sichert nur, wenn
+# die letzte Backup-Kopie älter als 24 h ist und das Backup-Ziel erreichbar
+# ist. Sonst endet es ohne Fehler und ohne Metrik: Der PC ist oft aus, das
+# ist kein Fehler. Erst nach 3 Tagen ohne Backup-Kopie meldet sich der Alarm
+# BackupKopieVeraltet.
+#
+# Ablauf:
+#   1. Fällig? Backup-Ziel erreichbar? Repository lesbar, Stack läuft?
+#   2. Wartungsmodus an, Datenbank-Dump, Wartungsmodus aus. Ein trap beendet
+#      den Wartungsmodus in jedem Fall.
+#   3. restic über Dump, Code mit config.php und Daten im laufenden Betrieb,
+#      mit Upload-Begrenzung. Löschen kann der Pi am Backup-Ziel nicht, das
+#      Ausdünnen läuft auf dem PC (windows/backup-ziel.ps1).
+#   4. Ergebnis als Metrik für den node_exporter.
+#
+# Aufruf: sudo scripts/backup-kopie [--jetzt]
+#   --jetzt  auch wenn die letzte Backup-Kopie jünger als 24 h ist (etwa vor
+#            einem Update). Ist der PC aus, scheitert der Lauf.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LOG_TAG=backup-kopie
+# shellcheck source=scripts/backup-lib
+source "$SCRIPT_DIR/backup-lib"
+load_profile cloud
+
+# Containernamen und Datenbank aus cloud/docker-compose.yml.
+OCC=(docker exec -u www-data nextcloud php occ)
+PG_DUMP=(docker exec nextcloud-db pg_dump -U nextcloud -d nextcloud)
+
+START="$(date +%s)"
+MAINTENANCE_ON=0
+TMP_DUMP=
+case "${1:-}" in
+  "") FORCE=0 ;;
+  --jetzt) FORCE=1 ;;
+  *) die "Unbekanntes Argument: $1 (erlaubt: --jetzt)" ;;
+esac
+
+# Beendet den Wartungsmodus, wenn dieses Skript ihn eingeschaltet hat. Wird
+# auch aus dem trap aufgerufen und darf deshalb nicht abbrechen.
+maintenance_off() {
+  if (( MAINTENANCE_ON )); then
+    if "${OCC[@]}" maintenance:mode --off > /dev/null; then
+      MAINTENANCE_ON=0
+    else
+      log "FEHLER: Wartungsmodus ließ sich nicht beenden (sudo docker exec -u www-data nextcloud php occ maintenance:mode --off)"
+    fi
+  fi
+}
+
+finish() {
+  local rc=$?
+  maintenance_off
+  [[ -z "$TMP_DUMP" ]] || rm -f "$TMP_DUMP"
+  write_metrics "$BACKUP_METRICS_FILE" "$BACKUP_METRICS_PREFIX" "$(( rc == 0 ? 1 : 0 ))" "$(( $(date +%s) - START ))" || true
+  if (( rc == 0 )); then
+    log "Backup-Kopie erfolgreich."
+  else
+    log "Backup-Kopie FEHLGESCHLAGEN (Exit $rc)."
+  fi
+  exit "$rc"
+}
+
+take_lock
+
+if (( ! FORCE )) && ! backup_due "$BACKUP_METRICS_FILE" "$BACKUP_METRICS_PREFIX" "$BACKUP_MAX_AGE"; then
+  log "Letzte Backup-Kopie ist jünger als $(( BACKUP_MAX_AGE / 3600 )) h, nichts zu tun."
+  exit 0
+fi
+
+# Ab hier zählt der Lauf: Fehlen die Zugangsdaten, soll das auffallen.
+trap finish EXIT
+# systemctl stop: über exit, damit der trap den Wartungsmodus beendet.
+trap 'exit 143' TERM INT
+[[ -n "${RESTIC_REPOSITORY:-}" ]] || die "RESTIC_REPOSITORY fehlt ($RESTIC_ENV_DIR/$BACKUP_PROFILE.env, Rolle backup)"
+
+if ! repo_reachable; then
+  (( ! FORCE )) || die "Backup-Ziel nicht erreichbar (PC aus?), keine Backup-Kopie"
+  trap - EXIT
+  log "Backup-Ziel nicht erreichbar (PC aus?), nächster Versuch in einer Stunde."
+  exit 0
+fi
+
+require_repo
+systemctl is-active --quiet cloud-speicher.service || die "cloud-speicher.service läuft nicht"
+
+paths=()
+for name in "${!BACKUP_PATHS[@]}"; do
+  dir="${BACKUP_PATHS[$name]}"
+  [[ -d "$dir" ]] || die "Verzeichnis fehlt: $dir (Ansible, Rolle cloud)"
+  paths+=("$dir")
+done
+# Feste Reihenfolge, die Reihenfolge eines assoziativen Arrays ist zufällig.
+mapfile -t paths < <(printf '%s\n' "${paths[@]}" | sort)
+
+# Ist der Wartungsmodus schon an, arbeitet gerade jemand am Stack (Update).
+# Dann kein Dump, und den Wartungsmodus nicht beenden.
+if [[ "$("${OCC[@]}" config:system:get maintenance 2> /dev/null || true)" == true ]]; then
+  die "Wartungsmodus ist schon an (Update?), keine Backup-Kopie"
+fi
+
+log "Wartungsmodus an, Datenbank-Dump"
+MAINTENANCE_ON=1
+"${OCC[@]}" maintenance:mode --on > /dev/null
+# Reste eines abgebrochenen Laufs (SIGKILL) nicht mitsichern.
+rm -f "$BACKUP_DUMP".??????
+TMP_DUMP="$(mktemp "$BACKUP_DUMP.XXXXXX")"
+"${PG_DUMP[@]}" > "$TMP_DUMP" || die "Datenbank-Dump fehlgeschlagen"
+mv "$TMP_DUMP" "$BACKUP_DUMP"
+TMP_DUMP=
+maintenance_off
+(( MAINTENANCE_ON == 0 )) || die "Wartungsmodus noch an"
+log "Wartungsmodus aus, Dump $(du -h "$BACKUP_DUMP" | cut -f1)"
+
+excludes=()
+for pattern in "${BACKUP_EXCLUDES[@]}"; do
+  excludes+=(--exclude "$pattern")
+done
+# Exit 3: Snapshot angelegt, aber einzelne Dateien waren nicht lesbar. Im
+# laufenden Betrieb verschwinden Dateien (z. B. Teile eines Uploads), das ist
+# trotzdem eine Backup-Kopie. Welche Dateien, steht darüber im Log.
+rc=0
+restic backup --host "$BACKUP_HOST" --tag auto --limit-upload "$BACKUP_LIMIT_UPLOAD" \
+  "${excludes[@]}" "${paths[@]}" || rc=$?
+case "$rc" in
+  0) ;;
+  3) log "WARN: Snapshot angelegt, einzelne Dateien waren nicht lesbar (siehe oben)" ;;
+  *) die "restic backup endete mit Exit $rc" ;;
+esac

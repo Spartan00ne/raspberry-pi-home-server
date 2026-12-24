@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Ersatz für systemctl is-active: aktiv sind nur die Units in FAKE_ACTIVE.
+[[ " ${FAKE_ACTIVE:-} " == *" ${*: -1} "* ]]

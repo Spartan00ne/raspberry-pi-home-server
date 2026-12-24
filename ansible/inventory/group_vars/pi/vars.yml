@@ -40,3 +40,9 @@ cloud_users:
 
 # Passwort des restic-Repositorys auf der externen Platte (Rolle backup)
 backup_password: "{{ vault_restic_password }}"
+
+# Backup-Kopie des Cloud-Speichers am Backup-Ziel (Rolle backup,
+# docs/backup.md). Tailscale-IP des Windows-PCs simeon-pc
+# (tag:backup-target), Ausgabe von windows/backup-ziel.ps1.
+backup_target_ip: 100.123.238.116
+backup_cloud_password: "{{ vault_restic_cloud_password }}"

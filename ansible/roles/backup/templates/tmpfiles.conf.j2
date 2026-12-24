@@ -2,7 +2,8 @@
 # Die Backup-Metriken liegen dauerhaft unter /var/lib/homepage-backup. Das
 # Textfile-Verzeichnis des node_exporters liegt im RAM; nach einem Neustart
 # werden sie dorthin kopiert, damit der letzte Erfolg nicht verloren geht.
-# Dateinamen wie in scripts/backup-profiles/monitoring (*_METRICS_FILE).
+# Dateinamen wie in scripts/backup-profiles/ (*_METRICS_FILE).
 d /run/pi-metrics 0755 {{ backup_metrics_owner }} {{ backup_metrics_owner }} -
-C /run/pi-metrics/backup.prom - - - - /var/lib/homepage-backup/backup.prom
-C /run/pi-metrics/restore-test.prom - - - - /var/lib/homepage-backup/restore-test.prom
+{% for name in backup_metrics_files %}
+C /run/pi-metrics/{{ name }}.prom - - - - /var/lib/homepage-backup/{{ name }}.prom
+{% endfor %}

@@ -50,13 +50,22 @@ require_repo() {
   restic cat config > /dev/null || die "restic-Repository $RESTIC_REPOSITORY nicht lesbar"
 }
 
+# Ist ein REST-Repository (rest:http://host:port/...) erreichbar? Prüft nur,
+# ob der Port antwortet: restic selbst wiederholt bei einem ausgeschalteten
+# Ziel minutenlang. Andere Repositorys gelten als erreichbar.
+repo_reachable() {
+  local re='^rest:https?://([^/:]+):([0-9]+)/'
+  [[ "${RESTIC_REPOSITORY:-}" =~ $re ]] || return 0
+  timeout 5 bash -c "</dev/tcp/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" 2> /dev/null
+}
+
 # Backup, Restore und Restore-Test desselben Profils laufen nie gleichzeitig.
 # Die Sperre gilt je Profil: Ein stundenlanger Lauf eines Repositorys hält die
 # anderen nicht auf. Ruft ein Skript ein anderes auf (restore -> backup), hält
 # es die Sperre schon.
 take_lock() {
   [[ "${BACKUP_LOCK_HELD:-}" == "$BACKUP_PROFILE" ]] && return 0
-  exec 9> "/run/homepage-backup-$BACKUP_PROFILE.lock"
+  exec 9> "${BACKUP_LOCK_DIR:-/run}/homepage-backup-$BACKUP_PROFILE.lock"
   flock 9
   export BACKUP_LOCK_HELD="$BACKUP_PROFILE"
 }
@@ -87,6 +96,20 @@ start_containers() {
   fi
 }
 
+# last_success <name> <präfix>: Zeitpunkt des letzten erfolgreichen Laufs aus
+# der dauerhaften Metrikdatei, leer, wenn es noch keinen gab.
+last_success() {
+  awk -v m="${2}_last_success_timestamp_seconds" '$1 == m { print $2 }' "$BACKUP_STATE_DIR/$1.prom" 2> /dev/null || true
+}
+
+# backup_due <name> <präfix> <höchstalter in s>: Erfolgreich, wenn der letzte
+# erfolgreiche Lauf älter ist oder es noch keinen gab.
+backup_due() {
+  local last
+  last="$(last_success "$1" "$2")"
+  [[ -z "$last" ]] || (( $(date +%s) - last > $3 ))
+}
+
 # write_metrics <name> <präfix> <erfolg 0|1> <dauer in s>
 # Schreibt <präfix>_success, _last_run_timestamp_seconds,
 # _last_success_timestamp_seconds und _duration_seconds. Die Datei liegt
@@ -97,7 +120,7 @@ write_metrics() {
   local name="$1" prefix="$2" success="$3" duration="$4"
   local state="$BACKUP_STATE_DIR/$name.prom" now last_success tmp
   now="$(date +%s)"
-  last_success="$(awk -v m="${prefix}_last_success_timestamp_seconds" '$1 == m { print $2 }' "$state" 2> /dev/null || true)"
+  last_success="$(last_success "$name" "$prefix")"
   [[ "$success" == 1 ]] && last_success="$now"
 
   mkdir -p "$BACKUP_STATE_DIR"

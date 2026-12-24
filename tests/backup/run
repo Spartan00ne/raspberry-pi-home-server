@@ -8,8 +8,8 @@
 # Die Fälle laufen als Funktionen in einer Subshell mit eingebundener
 # Bibliothek (with_lib). ShellCheck sieht deshalb weder den Aufruf (SC2329,
 # in älteren Versionen wie auf dem CI-Runner SC2317) noch, dass die Variablen
-# der Bibliothek dort gesetzt werden (SC2031).
-# shellcheck disable=SC2031,SC2317,SC2329
+# der Bibliothek dort gesetzt werden (SC2030, SC2031).
+# shellcheck disable=SC2030,SC2031,SC2317,SC2329
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -150,5 +150,172 @@ FAKE_MOUNTED=/mnt/data FAKE_RESTIC_RC=1 expect_output "require_repo: Repository 
 
 FAKE_MOUNTED=/mnt/data expect_output "require_repo: Repository lesbar" \
 'Repository ok' check_repo
+
+# --- scripts/backup-kopie (Profil cloud) -----------------------------------
+# Das Skript läuft als Ganzes mit den Fakes aus bin/. FAKE_LOG zeigt, was es
+# aufgerufen hat und in welcher Reihenfolge.
+kopie="$here/../../scripts/backup-kopie"
+day=86400
+
+# kopie_setup: Zugangsdaten (Backup-Ziel per REST) und Verzeichnisse wie auf
+# dem Pi unter $tmp/cloud.
+kopie_setup() {
+  reset
+  printf '%s\n' RESTIC_REPOSITORY=rest:http://100.123.238.116:8000/cloud-speicher \
+    RESTIC_PASSWORD_FILE=/etc/restic/cloud.password \
+    RESTIC_CACHE_DIR=/var/cache/restic BACKUP_MOUNT=/mnt/data > "$tmp/etc/cloud.env"
+  mkdir -p "$tmp/cloud/dump" "$tmp/cloud/nextcloud" "$tmp/cloud/data" "$tmp/state"
+  : > "$tmp/log"
+}
+
+# run_kopie [ARG]...: startet das Skript, Ausgabe nach $tmp/out, Exit-Code in $rc.
+run_kopie() {
+  rc=0
+  env PATH="$here/bin:$PATH" METRICS_DIR="$tmp/metrics" BACKUP_STATE_DIR="$tmp/state" \
+    RESTIC_ENV_DIR="$tmp/etc" BACKUP_LOCK_DIR="$tmp" CLOUD_DIR="$tmp/cloud" \
+    FAKE_LOG="$tmp/log" FAKE_MOUNTED="${FAKE_MOUNTED-/mnt/data}" \
+    FAKE_ACTIVE="${FAKE_ACTIVE-cloud-speicher.service}" \
+    "$kopie" "$@" > "$tmp/out" 2>&1 || rc=$?
+}
+
+# set_last_success ZEITPUNKT: Stand der Metrik wie nach einer früheren Backup-Kopie.
+set_last_success() {
+  printf 'cloud_backup_kopie_last_success_timestamp_seconds %s\n' "$1" > "$tmp/state/backup-kopie.prom"
+}
+
+# expect NAME <befehl>...: Der Fall ist ok, wenn der Befehl gelingt.
+expect() {
+  local name="$1"; shift
+  if "$@"; then result "$name" 1; else cat "$tmp/out"; result "$name" 0; fi
+}
+
+# expect_log NAME ERWARTET: vergleicht die Aufrufe der Fakes.
+expect_log() {
+  if diff -u <(if [[ -n "$2" ]]; then printf '%s\n' "$2"; fi) "$tmp/log"; then result "$1" 1; else cat "$tmp/out"; result "$1" 0; fi
+}
+
+# Die letzte Backup-Kopie ist jünger als 24 h: nichts tun, auch das Backup-Ziel
+# nicht ansprechen, und die Metrik bleibt, wie sie ist.
+kopie_setup
+set_last_success $(( 10 * day ))
+FAKE_NOW=$(( 11 * day - 60 )) run_kopie
+expect_log "backup-kopie: nicht fällig, kein Kontakt zum Backup-Ziel" ''
+expect "backup-kopie: nicht fällig, Exit 0 ohne Metrik" test "$rc" = 0 -a ! -e "$tmp/metrics/backup-kopie.prom"
+
+# Fällig, aber der PC ist aus: Exit 0 ohne Metrik (kein Fehlalarm), der
+# nächste stündliche Versuch holt die Backup-Kopie nach. Geprüft wird nur der
+# Port, restic würde minutenlang wiederholen.
+kopie_setup
+set_last_success $(( 10 * day ))
+FAKE_NOW=$(( 11 * day + 60 )) FAKE_TIMEOUT_RC=1 run_kopie
+expect_log "backup-kopie: PC aus, nur der Port wird geprüft" \
+'timeout 5 bash -c </dev/tcp/100.123.238.116/8000'
+expect "backup-kopie: PC aus, Exit 0 ohne Metrik" test "$rc" = 0 -a ! -e "$tmp/metrics/backup-kopie.prom"
+
+# Fällig und erreichbar: Wartungsmodus nur für die Dauer des Dumps, danach
+# restic mit Upload-Begrenzung über Dump, Code und Daten ohne Vorschaubilder.
+occ='docker exec -u www-data nextcloud php occ'
+kopie_setup
+set_last_success $(( 10 * day ))
+FAKE_NOW=$(( 11 * day + 60 )) run_kopie
+expect_log "backup-kopie: Ablauf" \
+"timeout 5 bash -c </dev/tcp/100.123.238.116/8000
+restic cat config
+$occ config:system:get maintenance
+$occ maintenance:mode --on
+docker exec nextcloud-db pg_dump -U nextcloud -d nextcloud
+$occ maintenance:mode --off
+restic backup --host raspberry-pi --tag auto --limit-upload 1250 --exclude $tmp/cloud/data/appdata_*/preview $tmp/cloud/data $tmp/cloud/dump $tmp/cloud/nextcloud"
+expect "backup-kopie: Dump liegt im gesicherten Verzeichnis" \
+  diff <(echo DUMP) "$tmp/cloud/dump/nextcloud.sql"
+expect "backup-kopie: Exit 0" test "$rc" = 0
+expect_file "backup-kopie: Metriken" "$tmp/metrics/backup-kopie.prom" \
+"# HELP cloud_backup_kopie_success 1, wenn der letzte Lauf erfolgreich war.
+# TYPE cloud_backup_kopie_success gauge
+cloud_backup_kopie_success 1
+# HELP cloud_backup_kopie_last_run_timestamp_seconds Zeitpunkt des letzten Laufs.
+# TYPE cloud_backup_kopie_last_run_timestamp_seconds gauge
+cloud_backup_kopie_last_run_timestamp_seconds 950460
+# HELP cloud_backup_kopie_last_success_timestamp_seconds Zeitpunkt des letzten erfolgreichen Laufs.
+# TYPE cloud_backup_kopie_last_success_timestamp_seconds gauge
+cloud_backup_kopie_last_success_timestamp_seconds 950460
+# HELP cloud_backup_kopie_duration_seconds Dauer des letzten Laufs.
+# TYPE cloud_backup_kopie_duration_seconds gauge
+cloud_backup_kopie_duration_seconds 0"
+
+# Der Dump scheitert: Der trap beendet den Wartungsmodus, restic läuft nicht,
+# der Dump vom letzten Mal bleibt, und die Metrik meldet den Fehlschlag.
+kopie_setup
+echo ALT > "$tmp/cloud/dump/nextcloud.sql"
+FAKE_DUMP_RC=1 run_kopie
+expect_log "backup-kopie: Dump scheitert, Wartungsmodus trotzdem aus" \
+"timeout 5 bash -c </dev/tcp/100.123.238.116/8000
+restic cat config
+$occ config:system:get maintenance
+$occ maintenance:mode --on
+docker exec nextcloud-db pg_dump -U nextcloud -d nextcloud
+$occ maintenance:mode --off"
+expect "backup-kopie: Dump scheitert, alter Dump bleibt, nichts halb Geschriebenes" \
+  test "$(ls "$tmp/cloud/dump")" = nextcloud.sql -a "$(cat "$tmp/cloud/dump/nextcloud.sql")" = ALT
+expect "backup-kopie: Dump scheitert, Metrik 0" \
+  grep -qx 'cloud_backup_kopie_success 0' "$tmp/metrics/backup-kopie.prom"
+expect "backup-kopie: Dump scheitert, Exit ungleich 0" test "$rc" != 0
+
+# Der Wartungsmodus ist schon an (jemand arbeitet am Stack): kein Dump, und
+# der Wartungsmodus bleibt an.
+kopie_setup
+FAKE_MAINTENANCE=true run_kopie
+expect_log "backup-kopie: Wartungsmodus schon an, bleibt unberührt" \
+"timeout 5 bash -c </dev/tcp/100.123.238.116/8000
+restic cat config
+$occ config:system:get maintenance"
+expect "backup-kopie: Wartungsmodus schon an, Fehlschlag" test "$rc" != 0
+
+# Der Stack läuft nicht (etwa ohne Platte): Fehlschlag, ohne den Container
+# anzusprechen.
+kopie_setup
+FAKE_ACTIVE='' run_kopie
+expect "backup-kopie: Stack aus, Fehlschlag" test "$rc" != 0 -a "$(cat "$tmp/log")" = \
+"timeout 5 bash -c </dev/tcp/100.123.238.116/8000
+restic cat config"
+
+# --jetzt (vor einem Update): auch wenn die letzte Backup-Kopie jünger ist.
+kopie_setup
+set_last_success $(( 10 * day ))
+FAKE_NOW=$(( 10 * day + 60 )) run_kopie --jetzt
+expect "backup-kopie: --jetzt sichert trotz junger Backup-Kopie" grep -q '^restic backup ' "$tmp/log"
+expect "backup-kopie: --jetzt, Exit 0" test "$rc" = 0
+
+# --jetzt bei ausgeschaltetem PC: Wer die Backup-Kopie erzwingt (etwa vor
+# einem Update), muss erfahren, dass es keine gibt.
+kopie_setup
+FAKE_TIMEOUT_RC=1 run_kopie --jetzt
+expect "backup-kopie: --jetzt, PC aus, Fehlschlag ohne restic" \
+  test "$rc" != 0 -a "$(grep -c '^restic' "$tmp/log")" = 0
+
+# restic endet mit 3: Snapshot angelegt, aber einzelne Dateien waren nicht
+# lesbar (im laufenden Betrieb verschwinden z. B. Upload-Teile). Das zählt als
+# Backup-Kopie, sonst lädt jede Stunde erneut hoch und nach 3 Tagen kommt ein
+# Alarm, obwohl täglich Snapshots entstehen.
+kopie_setup
+FAKE_RESTIC_BACKUP_RC=3 run_kopie
+expect "backup-kopie: restic Exit 3 zählt als Erfolg" \
+  grep -qx 'cloud_backup_kopie_success 1' "$tmp/metrics/backup-kopie.prom"
+expect "backup-kopie: restic Exit 3, Exit 0 mit Warnung" \
+  grep -q 'WARN' "$tmp/out"
+
+# Andere Fehler von restic bleiben Fehlschläge.
+kopie_setup
+FAKE_RESTIC_BACKUP_RC=1 run_kopie
+expect "backup-kopie: restic Exit 1 ist ein Fehlschlag" \
+  grep -qx 'cloud_backup_kopie_success 0' "$tmp/metrics/backup-kopie.prom"
+
+# Ein abgebrochener Lauf hat einen halben Dump hinterlassen: Der nächste Lauf
+# räumt ihn weg, bevor restic das Verzeichnis sichert.
+kopie_setup
+echo HALB > "$tmp/cloud/dump/nextcloud.sql.Ab12Cd"
+run_kopie
+expect "backup-kopie: halber Dump vom letzten Mal ist weg" \
+  test "$(ls "$tmp/cloud/dump")" = nextcloud.sql
 
 exit "$failed"

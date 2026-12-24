@@ -10,6 +10,7 @@
 #   monitoring/grafana/dashboards/cloud-speicher.json
 #   monitoring/prometheus/rules/alerts.yml            Gruppen raspberry-pi und platte
 #   monitoring/prometheus/tests/alerts_test.yml
+#   scripts/backup-profiles/cloud                     Profil der Backup-Kopie
 #   scripts/cloud-stack
 #   scripts/update-status                             Füllstand für die dashboard-api
 #   tests/backup/run

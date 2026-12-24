@@ -1,0 +1,17 @@
+[Unit]
+Description=Cloud-Speicher: Backup-Kopie zum Backup-Ziel (falls fällig und erreichbar)
+Documentation=file:///home/simeon/homepage/docs/backup.md
+After=docker.service cloud-speicher.service tailscaled.service
+
+[Service]
+Type=oneshot
+# root: Docker, die Dateien von www-data und /etc/restic/cloud.env (Ansible,
+# Rolle backup; Profil cloud). Ist die Backup-Kopie nicht fällig oder der PC
+# aus, endet das Skript sofort ohne Fehler.
+ExecStart=/home/simeon/homepage/scripts/backup-kopie
+# Mit Upload-Begrenzung dauert die erste Backup-Kopie Stunden. Solange sie
+# läuft, startet der Timer keinen zweiten Lauf. Bricht sie ab (PC aus),
+# nutzt der nächste Lauf die schon hochgeladenen Daten.
+TimeoutStartSec=infinity
+Nice=10
+IOSchedulingClass=idle
