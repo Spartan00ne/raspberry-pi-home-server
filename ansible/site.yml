@@ -13,11 +13,14 @@
   # Rollen und Skripte kommen auf zwei Wegen auf den Pi (docs/ci-cd.md#deploy-timer-und-ansible-wer-was-ausrollt).
   # Ein echter Lauf wartet deshalb, bis der Deploy-Timer den Stand des Controllers
   # ausgerollt hat: Sonst liest ein altes Skript, was die neue Rolle schon
-  # umbenannt hat. Bewusst übergehen (neuer Pi, Test vom Branch):
+  # umbenannt hat. Umgekehrt muss der Controller den Stand des Pi kennen: Ohne
+  # git pull nach einem Merge rollt er still die alte Rolle aus (so bei #29,
+  # changed=0 statt der neuen Units). Im Check-Modus nur eine Warnung.
+  # Bewusst übergehen (neuer Pi, Test vom Branch):
   #   ansible-playbook site.yml -e check_deployed=false
   pre_tasks:
-    - name: Deploy abwarten
-      when: not ansible_check_mode and check_deployed | default(true) | bool
+    - name: Stand von Controller und Pi abgleichen
+      when: check_deployed | default(true) | bool
       tags: [always]
       block:
         - name: Prüfen, ob der Pi schon einen Checkout hat
@@ -34,6 +37,18 @@
           run_once: true
           register: deploy_controller_head
           changed_when: false
+          check_mode: false
+          when: deploy_repo_stat.stat.exists
+
+        - name: Ausgerollten Commit des Pi lesen
+          ansible.builtin.command: git rev-parse HEAD
+          args:
+            chdir: "{{ app_dir }}"
+          become: true
+          become_user: "{{ app_user }}"
+          register: deploy_pi_head
+          changed_when: false
+          check_mode: false
           when: deploy_repo_stat.stat.exists
 
         - name: Checkout auf dem Pi muss den Commit des Controllers enthalten  # noqa: command-instead-of-module
@@ -45,6 +60,22 @@
           register: deploy_ancestor
           changed_when: false
           failed_when: false
+          check_mode: false
+          when: deploy_repo_stat.stat.exists
+
+        # Kennt der Controller den Commit gar nicht (kein git fetch), endet
+        # merge-base ebenfalls mit einem Fehler: Auch dann ist er veraltet.
+        - name: Controller muss den Commit des Pi enthalten  # noqa: command-instead-of-module
+          ansible.builtin.command: >-
+            git merge-base --is-ancestor {{ deploy_pi_head.stdout }} HEAD
+          args:
+            chdir: "{{ playbook_dir }}"
+          delegate_to: localhost
+          become: false
+          register: deploy_controller_ancestor
+          changed_when: false
+          failed_when: false
+          check_mode: false
           when: deploy_repo_stat.stat.exists
 
         - name: Deploy noch nicht durch
@@ -54,7 +85,23 @@
               ausgerollt. Warten, bis der Deploy-Timer durch ist
               (git -C {{ app_dir }} rev-parse --short HEAD auf dem Pi),
               dann erneut starten. Bewusst übergehen: -e check_deployed=false
-          when: deploy_repo_stat.stat.exists and deploy_ancestor.rc != 0
+          when: not ansible_check_mode and deploy_repo_stat.stat.exists and deploy_ancestor.rc != 0
+
+        - name: Controller veraltet
+          ansible.builtin.fail:
+            msg: &deploy_stale_msg >-
+              Der Pi hat schon {{ deploy_pi_head.stdout[:7] }} ausgerollt, der
+              Controller steht auf {{ deploy_controller_head.stdout[:7] }} und
+              enthält ihn nicht. Erst aktualisieren (git switch main && git pull,
+              im Worktree git fetch && git switch --detach origin/main), sonst
+              rollt dieser Lauf eine alte Rolle aus. Bewusst übergehen:
+              -e check_deployed=false
+          when: not ansible_check_mode and deploy_repo_stat.stat.exists and deploy_controller_ancestor.rc != 0
+
+        - name: Controller veraltet (Check-Modus, nur Warnung)
+          ansible.builtin.debug:
+            msg: *deploy_stale_msg
+          when: ansible_check_mode and deploy_repo_stat.stat.exists and deploy_controller_ancestor.rc != 0
 
   roles:
     - role: base

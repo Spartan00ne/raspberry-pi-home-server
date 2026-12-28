@@ -116,15 +116,21 @@ Das fällt in beide Richtungen aus:
   neuer Units schlägt an, solange Ansible die Units noch nicht installiert hat.
 - Ansible ist zuerst da: Die Rolle benennt Dateien um, die das alte Skript noch
   liest (so bei #25 mit `/etc/restic/env`). Ein Lauf des Skripts scheitert.
+- Der Controller ist nicht gepullt: Ansible rollt die Rolle von vor dem Merge
+  aus, neue Units und Dateien fehlen (so bei #29).
 
 Deshalb:
 
 - Nach dem Merge warten, bis der Deploy durch ist, dann sofort Ansible mit dem
   Tag der Rolle. Ob der Deploy durch ist, zeigt
   `ssh raspberrypi git -C ~/homepage rev-parse --short HEAD`.
-- `site.yml` erzwingt diese Reihenfolge: Ein echter Lauf bricht ab, solange der
-  Checkout auf dem Pi den Commit des Controllers nicht enthält. Bewusst
-  übergehen (neuer Pi, Test vom Branch) mit `-e check_deployed=false`.
+- `site.yml` erzwingt diese Reihenfolge in beide Richtungen. Ein echter Lauf
+  bricht ab, solange der Checkout auf dem Pi den Commit des Controllers nicht
+  enthält (Deploy noch nicht durch), und ebenso, wenn der Controller den
+  ausgerollten Commit des Pi nicht enthält (vor dem Lauf `git pull`
+  vergessen). Im zweiten Fall würde Ansible still die alte Rolle ausrollen
+  und `changed=0` melden. `--check` warnt dann nur. Bewusst übergehen (neuer
+  Pi, Test vom Branch) mit `-e check_deployed=false`.
 - Im PR unter „Merge Danger“ schreiben, welcher Ansible-Lauf nötig ist und was
   in der Lücke ausfällt.
 
