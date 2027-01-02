@@ -268,6 +268,21 @@ function Install-TextFile([string] $Path, [string] $Content, [string] $Label) {
     $true
 }
 
+# Öffnet das gespeicherte Passwort das Repository der Backup-Kopie? Ohne
+# Repository (noch keine Backup-Kopie) lässt es sich nicht prüfen, das zählt
+# als richtig. Liest nur und legt keine Sperre an.
+function Test-RepositoryPassword {
+    $path = Join-Path $Repository $CloudRepository
+    if (-not (Test-Path -LiteralPath (Join-Path $path 'config') -PathType Leaf)) { return $true }
+    $ErrorActionPreference = 'Continue'   # nur hier: Meldungen von restic auf stderr sind kein Abbruch
+    $output = & $ResticExe --no-cache --no-lock --repo $path --password-file $PasswordFile cat config 2>&1
+    switch ($LASTEXITCODE) {
+        0 { return $true }
+        12 { return $false }   # wrong password or no key found
+        default { throw "restic kann $path nicht öffnen (Exit-Code $_): $output" }
+    }
+}
+
 # Stimmt die geplante Aufgabe zum Ausdünnen genau? Verglichen wird nur, was
 # das Skript festlegt (Registrieren setzt z. B. das Datum des ersten Laufs).
 function Test-PruneTask([string] $Arguments) {
@@ -519,13 +534,18 @@ Install-TextFile -Path (Join-Path $Repository 'LIESMICH.txt') -Content $readme -
 Install-Directory $TaskDir 'Ausdünnen (Passwort, Log)'
 Grant-ServiceDirectoryAccess $TaskDir 'Ausdünnen (Passwort, Log)' -WithoutService
 
-if (Test-Path -LiteralPath $PasswordFile -PathType Leaf) {
+$passwordExists = Test-Path -LiteralPath $PasswordFile -PathType Leaf
+if ($passwordExists -and (Test-RepositoryPassword)) {
     Write-Unchanged 'Repository-Passwort der Backup-Kopie'
 }
 else {
     Write-Host ''
+    if ($passwordExists) {
+        Write-Host "Das gespeicherte Passwort öffnet das Repository $CloudRepository nicht." -ForegroundColor Yellow
+    }
     Write-Host "Passwort des Repositorys $CloudRepository (vault_restic_cloud_password, im Controller:"
-    Write-Host '  cd ansible && ansible-vault view inventory/group_vars/pi/vault.yml):'
+    Write-Host '  cd ansible && ansible-vault view inventory/group_vars/pi/vault.yml).'
+    Write-Host 'Einfügen mit Rechtsklick, Strg+V geht hier nicht in jedem Fenster:'
     $secure = Read-Host -AsSecureString 'Repository-Passwort'
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try {
@@ -535,6 +555,10 @@ else {
     }
     finally {
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+    if (-not (Test-RepositoryPassword)) {
+        Remove-Item -LiteralPath $PasswordFile
+        throw "Das Passwort öffnet das Repository $CloudRepository nicht, nichts gespeichert. Skript erneut starten."
     }
     Add-Change "Repository-Passwort der Backup-Kopie ($PasswordFile)"
 }

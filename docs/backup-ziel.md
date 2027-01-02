@@ -214,9 +214,12 @@ Start-ScheduledTask Backup-Ziel-Ausduennen                          # jetzt ausd
 Get-Content C:\ProgramData\Backup-Ziel-Aufgaben\ausduennen.log -Tail 30
 ```
 
-Ändert sich das Passwort im Vault, die Datei
-`C:\ProgramData\Backup-Ziel-Aufgaben\cloud-speicher.password` löschen und das
-Skript erneut starten. Es fragt dann wieder.
+Das Einrichtungsskript prüft das Passwort bei jedem Lauf am Repository, sobald
+es eine Backup-Kopie gibt. Steht im Log `wrong password or no key found`
+(Exit-Code 12) oder hat sich das Passwort des Repositorys geändert, das Skript
+erneut starten: Es fragt dann neu und speichert nur ein passendes Passwort.
+Einfügen mit Rechtsklick, denn Strg+V kommt bei der verdeckten Eingabe nicht in
+jedem Fenster an.
 
 **Nach einer Neuinstallation von Windows:** Einrichten ab Schritt 2 wiederholen.
 Das alte Gerät vorher in der Admin-Konsole entfernen. Der PC bekommt dabei eine
